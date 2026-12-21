@@ -184,7 +184,7 @@ function paintBody() {
   const body = viewEl?.querySelector("#docker-body");
   if (!body) return;
   if (!data.available) {
-    body.innerHTML = `<div class="panel"><div class="empty"><div class="empty-icon">${icon("box")}</div><h3>Docker isn't reachable</h3><p>${esc(data.error || "The Docker daemon did not answer.")}</p><div class="code-block" style="text-align:left;margin-top:8px">sudo apt install docker.io docker-compose-v2\nsudo systemctl enable --now docker</div></div></div>`;
+    body.innerHTML = `<div class="panel"><div class="empty"><div class="empty-icon">${icon("box")}</div><h3>Docker isn't reachable</h3><p>${esc(data.error || "The Docker daemon did not answer.")}</p><div class="code-block" style="text-align:left;margin-top:8px"># Debian 12 / 13 (the CLI is a separate package)\nsudo apt install docker.io docker-cli docker-compose\n# Ubuntu 22.04 / 24.04 / 26.04\nsudo apt install docker.io docker-compose-v2\n# Start the daemon on either\nsudo systemctl enable --now docker</div><p style="margin-top:12px;font-size:12.5px">Or re-run <code>vpsdeck-install.sh</code>; it installs the right Docker packages for your distribution.</p></div></div>`;
     return;
   }
   body.innerHTML = `<div class="count-strip">${summaryHTML()}</div>

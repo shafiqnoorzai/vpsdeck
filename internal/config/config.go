@@ -8,7 +8,7 @@ import (
 )
 
 // Version is set at build time with -ldflags "-X .../internal/config.Version=x.y.z".
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Config holds runtime configuration for VPSDeck. Every value can be overridden
 // with an environment variable so the panel stays easy to deploy and test.

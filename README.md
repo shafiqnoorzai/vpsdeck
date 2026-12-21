@@ -109,7 +109,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | Release version to download (default `0.1.0`) |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.1.1`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_CADDY=1` | Skip Caddy |
@@ -274,7 +274,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.1.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.1.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, file manager, web terminal, cron editor or firewall/fail2ban rule editor.
 - DNS publishing targets the local BIND server; Cloudflare/Route 53 integrations are not built in (export and copy-ready records are).
@@ -290,12 +290,25 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.1.0 was built and verified on Debian 13:
+VPSDeck 0.1.1 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including light/dark themes and a 390×844 mobile viewport.
 - Caddy config validation ran against a real Caddy binary. BIND reloads, live database servers and the Docker Mailserver `setup` CLI were exercised with fake runners/shims so the build machine's host services were not modified; Docker container listing, stats, inspect and logs ran against the real Docker daemon.
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
+
+## Changelog
+
+### 0.1.1
+
+- Installer now installs Debian 13's split Docker packages (`docker.io`, `docker-cli`, `docker-compose`) and picks the right Compose package per distribution.
+- Fixed the installer reading Debian's `VERSION` from `/etc/os-release` instead of the requested VPSDeck release (which produced a malformed download URL).
+- Installer now downloads the latest GitHub release by default (`VPSDECK_VERSION` can still pin a tag) and `--help` works when piped through `bash`.
+- Docker's "not reachable" panel now shows the correct package commands for Debian and Ubuntu.
+
+### 0.1.0
+
+- Initial public release: websites (Caddy), Docker/Compose, MariaDB/MySQL and PostgreSQL tooling, Docker Mailserver email + DNS helpers, domains, BIND DNS, backups, dashboard, service control, audit log and embedded web UI.
 
 ## Security
 

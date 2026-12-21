@@ -9,7 +9,7 @@
 #   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
 #                              and reverse-proxies to 127.0.0.1:8080.
 #   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-#   VPSDECK_VERSION            Release to download (default: 0.1.0).
+#   VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.1.1).
 #   VPSDECK_BIN                Install this local binary instead of downloading a release.
 #   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
 #   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
@@ -49,7 +49,7 @@ Environment options:
   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
                              and reverse-proxies to 127.0.0.1:8080.
   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-  VPSDECK_VERSION            Release to download (default: 0.1.0).
+  VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.1.1).
   VPSDECK_BIN                Install this local binary instead of downloading a release.
   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
@@ -72,8 +72,17 @@ fi
 . /etc/os-release
 # Note: /etc/os-release defines VERSION, VERSION_ID, etc. Keep the requested
 # VPSDeck release in its own variable so os-release cannot overwrite it.
-RELEASE_VERSION="${VPSDECK_VERSION:-0.1.0}"
-[[ "$RELEASE_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must look like 0.1.0 (got: ${RELEASE_VERSION})"
+# Default to GitHub's "latest release" download URL so the installer does not
+# need a code change for every release.
+REQUESTED_VERSION="${VPSDECK_VERSION:-latest}"
+if [ "$REQUESTED_VERSION" = "latest" ]; then
+  RELEASE_LABEL="latest"
+  RELEASE_TEXT="latest release"
+else
+  [[ "$REQUESTED_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must be 'latest' or a version like 0.1.1 (got: ${REQUESTED_VERSION})"
+  RELEASE_LABEL="v${REQUESTED_VERSION}"
+  RELEASE_TEXT="release ${RELEASE_LABEL}"
+fi
 case "${ID:-}" in
   debian|ubuntu) ;;
   *) die "VPSDeck targets Debian and Ubuntu; detected ${PRETTY_NAME:-unknown OS}" ;;
@@ -86,7 +95,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m); releases exist for amd64 and arm64" ;;
 esac
 
-log "Installing VPSDeck ${RELEASE_VERSION} on ${PRETTY_NAME} (${ARCH})"
+log "Installing VPSDeck (${RELEASE_TEXT}) on ${PRETTY_NAME} (${ARCH})"
 
 # ---------------------------------------------------------------------------
 # 1. Base tools
@@ -102,17 +111,45 @@ apt-get install -y -qq ca-certificates curl openssl tar gzip gnupg iproute2 >/de
 if [ "${VPSDECK_SKIP_PACKAGES:-0}" != "1" ]; then
   if [ "${VPSDECK_SKIP_DOCKER:-0}" != "1" ]; then
     log "Docker Engine and Compose"
+    # Debian 13 splits the CLI into docker-cli; docker.io only Recommends it, so
+    # install it explicitly. Ubuntu's docker.io already contains the CLI.
+    DOCKER_PKGS="docker.io"
+    if [ "${ID:-}" = "debian" ]; then DOCKER_PKGS="docker.io docker-cli"; fi
     if ! command -v docker >/dev/null 2>&1; then
-      if apt-get install -y -qq docker.io >/dev/null; then ok "installed docker.io"; else warn "could not install docker.io from apt"; fi
-    else
-      ok "Docker already installed"
-    fi
-    if command -v docker >/dev/null 2>&1 && ! docker compose version >/dev/null 2>&1; then
-      if apt-get install -y -qq docker-compose-v2 >/dev/null 2>&1 || apt-get install -y -qq docker-compose >/dev/null 2>&1; then
-        ok "installed the Docker Compose plugin"
+      if apt-get install -y -qq $DOCKER_PKGS >/dev/null; then
+        ok "installed ${DOCKER_PKGS}"
       else
-        warn "could not install Docker Compose; install the compose plugin manually"
+        warn "could not install ${DOCKER_PKGS} from apt"
       fi
+    else
+      ok "Docker CLI already installed"
+    fi
+    # Covers an earlier run that installed docker.io before the CLI was available.
+    if ! command -v docker >/dev/null 2>&1 && [ "${ID:-}" = "debian" ]; then
+      if apt-get install -y -qq docker-cli >/dev/null; then ok "installed docker-cli"; fi
+    fi
+    if command -v docker >/dev/null 2>&1; then
+      if docker compose version >/dev/null 2>&1; then
+        ok "Docker Compose plugin already installed"
+      else
+        case "${ID:-}" in
+          debian) COMPOSE_PKGS="docker-compose docker-compose-v2" ;;
+          *) COMPOSE_PKGS="docker-compose-v2 docker-compose" ;;
+        esac
+        COMPOSE_INSTALLED=0
+        for pkg in $COMPOSE_PKGS; do
+          if apt-get install -y -qq "$pkg" >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+            ok "installed the Docker Compose plugin (${pkg})"
+            COMPOSE_INSTALLED=1
+            break
+          fi
+        done
+        if [ "$COMPOSE_INSTALLED" != "1" ]; then
+          warn "Docker Compose plugin is missing; on Debian install docker-compose, on Ubuntu install docker-compose-v2, then re-run"
+        fi
+      fi
+    else
+      warn "Docker CLI is still not on PATH. On Debian 13: apt-get install docker.io docker-cli; on Ubuntu: apt-get install docker.io"
     fi
   fi
 
@@ -173,8 +210,13 @@ elif [ -x "$(dirname "$0")/../bin/vpsdeck" ]; then
   ok "using checkout binary ${BIN_SRC}"
 else
   ASSET="vpsdeck-linux-${ARCH}.tar.gz"
-  URL="https://github.com/${REPO}/releases/download/v${RELEASE_VERSION}"
-  log "Downloading ${ASSET} from GitHub release v${RELEASE_VERSION}"
+  if [ "$RELEASE_LABEL" = "latest" ]; then
+    URL="https://github.com/${REPO}/releases/latest/download"
+    log "Downloading ${ASSET} from the latest GitHub release"
+  else
+    URL="https://github.com/${REPO}/releases/download/${RELEASE_LABEL}"
+    log "Downloading ${ASSET} from GitHub release ${RELEASE_LABEL}"
+  fi
   curl -fsSL "${URL}/${ASSET}" -o "${TMPDIR_DL}/${ASSET}" || die "download failed: ${URL}/${ASSET}. Set VPSDECK_BIN or build with 'make release'."
   if curl -fsSL "${URL}/checksums.txt" -o "${TMPDIR_DL}/checksums.txt"; then
     ( cd "$TMPDIR_DL" && grep "  ${ASSET}\$" checksums.txt | sha256sum -c - >/dev/null ) || die "checksum verification failed for ${ASSET}"
@@ -367,9 +409,10 @@ fi
 # ---------------------------------------------------------------------------
 # 9. Summary
 # ---------------------------------------------------------------------------
+INSTALLED_VERSION="$(/usr/local/bin/vpsdeck version 2>/dev/null || echo 'VPSDeck')"
 cat <<EOF
 
-VPSDeck ${RELEASE_VERSION} is installed.
+${INSTALLED_VERSION} is installed.
 
   Panel URL    ${ACCESS_URL}
   First visit  open the URL in a browser and create the administrator account (setup happens once)
