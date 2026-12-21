@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - name: Test
+        run: go test ./...
+      - name: Build release archives
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X github.com/shafiqnoorzai/vpsdeck/internal/config.Version=${VERSION}" \
+              -o dist/vpsdeck ./cmd/vpsdeck
+            tar -czf "dist/vpsdeck-linux-${arch}.tar.gz" -C dist vpsdeck
+            rm -f dist/vpsdeck
+          done
+          cd dist && sha256sum vpsdeck-linux-*.tar.gz > checksums.txt
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/vpsdeck-linux-amd64.tar.gz
+            dist/vpsdeck-linux-arm64.tar.gz
+            dist/checksums.txt

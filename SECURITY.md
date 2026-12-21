@@ -1,0 +1,39 @@
+# Security policy
+
+VPSDeck is an administrator control panel: anyone who can sign in can change websites, DNS, containers, databases and mail on the host, and service actions run through `systemctl` as root. Treat the panel endpoint with the same care as root SSH access.
+
+## Reporting a vulnerability
+
+Open a private security advisory through GitHub ("Security" → "Report a vulnerability") on `shafiqnoorzai/vpsdeck`, or contact the maintainer directly. Please include reproduction steps, affected version and impact. Do not open a public issue for an unpatched vulnerability.
+
+## Design controls in 0.1.0
+
+- Passwords are hashed with bcrypt (cost 11) and never logged. The first admin password must be at least 12 characters.
+- Session tokens are 256-bit random values; only their SHA-256 hash is stored. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when HTTPS is detected. Sessions expire after 12 hours (7 days with "keep me signed in").
+- Every state-changing API call requires a per-session CSRF token in `X-CSRF-Token`, compared in constant time.
+- Sign-in attempts are rate limited per client IP (8 per 5 minutes) with a generic error for bad credentials.
+- Responses set a strict Content-Security-Policy (no inline or third-party scripts), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
+- Host commands are executed with `exec.CommandContext` and explicit argument arrays. User input is never passed through a shell. Container refs, image refs, domains, DNS values, identifiers, paths, ports, keys and hostnames are validated.
+- Website document roots are confined to the configured web root by default. Caddy and BIND configurations are validated before reload and restored if validation or reload fails.
+- The container inspect view masks common secret-like environment variables until explicitly revealed.
+- Database, mailbox and user passwords are generated with `crypto/rand`, returned once, and not persisted by VPSDeck.
+- Every sign-in and change is written to the audit log with user, IP, status and detail.
+
+## Deployment checklist
+
+- Put the panel behind HTTPS. Either install with `VPSDECK_DOMAIN=panel.example.com` (Caddy obtains a certificate) or reverse-proxy the panel's HTTP port through your own TLS terminator. Set `VPSDECK_SECURE_COOKIES=1` if your proxy does not send `X-Forwarded-Proto: https`.
+- Do not expose port 8080 directly to the public internet when using a domain. Restrict it with a firewall or bind it to loopback.
+- Restrict access by IP allowlist or a VPN where possible. 2FA and user roles are not part of 0.1.0.
+- Keep the host patched (`unattended-upgrades`), enable a firewall (for example UFW: allow 22, 80, 443; only 25/143/465/587/993 if running mail) and fail2ban.
+- Sign in over a trusted network. The SQL console intentionally executes administrator-level SQL and the terminal-style actions are powerful.
+- VPSDeck needs root for Docker, Caddy/BIND reloads, systemd control and local database socket/peer auth. Run it only on a server you control and do not expose the data directory (`/var/lib/vpsdeck`) to other users; it is created with mode 0700.
+- Back up `/var/lib/vpsdeck` (panel database, backups and mail data) and the website roots. Local backups are not a substitute for off-server copies.
+- Mail: open only the ports you need, publish SPF/DKIM/DMARC, set a matching PTR record, and replace the generated self-signed mail certificate with a trusted certificate before relying on it.
+
+## Known limitations
+
+- No two-factor authentication, multi-user roles or API tokens yet.
+- Session and login rate-limit state is in process memory for the limiter (sessions persist in SQLite); it resets on restart.
+- Dry-run mode is for demos/tests, not a security boundary.
+- The panel does not automatically configure host firewalls, SSH hardening, unattended upgrades, fail2ban jails, or DNS delegation at registrars.
+- Mailbox and DNS data mirrors rely on the panel being the only writer to those systems; changes made directly in Docker Mailserver or BIND are not imported back.

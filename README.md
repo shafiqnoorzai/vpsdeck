@@ -1,3 +1,306 @@
 # VPSDeck
 
-VPSDeck server control panel source.
+**A modern server control panel for Debian and Ubuntu.** Websites, Docker, email, DNS, domains, databases and backups in one focused, single-binary panel.
+
+[![CI](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/shafiqnoorzai/vpsdeck)](https://github.com/shafiqnoorzai/vpsdeck/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16837a.svg)](LICENSE)
+[![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-0b1e2b.svg)](go.mod)
+
+![VPSDeck dashboard](docs/screenshots/dashboard.png)
+
+VPSDeck is for people who run a VPS and want a clean control panel without giving up the real Linux tools underneath. It writes and validates Caddy site configs, BIND zones, Docker Compose stacks, database objects and Docker Mailserver accounts — and shows every change in an audit log.
+
+- **Single 11 MB binary** with the full frontend, fonts and SQLite embedded. No Node.js, no external CDN, no separate database server.
+- **Real integrations, not mock-ups:** Caddy, BIND 9, Docker + Compose, MariaDB/MySQL, PostgreSQL and Docker Mailserver.
+- **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
+- **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
+
+## A look inside
+
+| Overview | Docker |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Docker](docs/screenshots/docker.png) |
+| **Email** | **Databases** |
+| ![Email](docs/screenshots/email.png) | ![Databases](docs/screenshots/databases.png) |
+| **Websites** | **DNS** |
+| ![Websites](docs/screenshots/websites.png) | ![DNS](docs/screenshots/dns.png) |
+
+More screenshots: [domains](docs/screenshots/domains.png), [backups](docs/screenshots/backups.png), [server](docs/screenshots/server.png), [SQL console](docs/screenshots/sql-console.png), [dark dashboard](docs/screenshots/dashboard-dark.png), [mobile](docs/screenshots/mobile.png), [login](docs/screenshots/login.png).
+
+> UI screenshots use demo data in dry-run mode; the container list on the Docker page comes from a real Docker host.
+
+## Features
+
+### Websites
+- Static sites, PHP apps (PHP-FPM 8.x socket) and reverse proxies, with domain aliases.
+- Automatic HTTPS via Caddy (Let's Encrypt), internal self-signed TLS, custom certificate files, or HTTP only.
+- `caddy validate` before every reload; a bad config is rolled back so other sites stay online during validation, and reload failures restore the previous snippets.
+- Starter page created for new static/PHP roots; view the generated Caddy block from the UI; enable/disable sites with one click.
+- "Apply all configs" re-syncs Caddy from panel state at any time.
+
+### Docker & Compose
+- Containers with live CPU/memory usage, state, ports and Compose project labels.
+- Run containers from any image with ports, env vars, volumes, restart policy, hostname, network and command arguments.
+- Start, stop, restart, pause/unpause, inspect, view logs and remove (with force option when running).
+- Inspect drawer shows ports, networks, mounts, command and environment variables — secret-like keys are masked until revealed.
+- Manage images (pull/remove), volumes (create/remove) and networks (create/remove).
+- Compose stacks: write or edit YAML in the browser, validate with `docker compose config`, deploy as a managed project under `vpsdeck-<name>`, restart, stop or remove. External host stacks are listed read-only.
+
+### Databases
+- **MariaDB / MySQL** and **PostgreSQL** side by side with availability, version, databases, sizes and users.
+- Create a database with a dedicated user, generated 24-character password and optional remote access for MySQL.
+- Reset user passwords, drop users, drop databases.
+- SQL console per database (1,000-row cap, 20 s timeout) with tabular results and clear error output.
+- One-click database dump to local backups; connection credentials are shown once and never stored.
+
+### Email
+- Deploys a managed **Docker Mailserver** stack (Postfix + Dovecot + Rspamd) with persistent volumes, quotas, spoof protection and manual TLS.
+- Generates a self-signed certificate for the mail hostname, or uses Let's Encrypt files if already present at `/etc/letsencrypt/live/<hostname>/`.
+- Manage mail domains, mailboxes (password + quota) and aliases/forwarders through the official `setup` CLI; changes roll back cleanly if DMS rejects them.
+- Generate/rotate Rspamd DKIM keys and read the ready-to-publish TXT value.
+- Per-domain DNS checklist for MX, SPF, DMARC, DKIM and the mail host A record, with copy buttons and **Add missing records to zone** (adds them to the local DNS zone and applies BIND).
+- Connection cheat sheet for IMAP (993), SMTP submission (465/587) and inbound MX (25).
+
+### Domains & DNS
+- Track domain registrar, renewal date, nameservers and notes, with expiry warnings.
+- DNS records: `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`, `SRV`, `CAA` with validation, deduplication and TTL/priority controls.
+- BIND zone rendering: SOA, automatic serials, apex NS defaults or explicit NS records, 255-byte TXT splitting, fully-qualified targets.
+- `named-checkzone` validation, single aggregate `zones.conf` include, `named-checkconf` + reload with full rollback.
+- One-click zone file export for external DNS providers, plus a live DNS lookup tool (A/AAAA/CNAME/MX/TXT/NS/SRV/CAA).
+
+### Backups
+- **Panel state:** consistent SQLite snapshot (`VACUUM INTO`) packed as `.tar.gz`.
+- **Website files:** `.tar.gz` of a static/PHP document root.
+- **Database dumps:** `.sql` from MariaDB/MySQL or PostgreSQL.
+- Download or delete from the browser; backups live in `<data>/backups` with mode `0600`.
+
+### Server, security & auditing
+- Live CPU, memory and disk gauges plus 30-minute CPU/memory history sampled every 5 seconds.
+- Systemd service control for Docker, Caddy, BIND, MariaDB, PostgreSQL, Fail2ban and OpenSSH (start/stop/restart, with confirmations; the panel cannot stop its own unit).
+- Read-only security posture: UFW, Fail2ban, SSH root login and password authentication.
+- Integration status for Caddy, Docker, BIND, database clients and the mail container.
+- Audit log of sign-ins and changes with search, IP, status and timestamps.
+- First-run admin setup, bcrypt hashes, HTTP-only sessions, CSRF protection, login rate limiting, CSP and security headers, profile/password management and light/dark themes.
+
+## Install on Debian or Ubuntu
+
+**Supported:** Debian 12 (bookworm), Debian 13 (trixie), Ubuntu 22.04 LTS, 24.04 LTS and 26.04 LTS on `amd64` or `arm64`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shafiqnoorzai/vpsdeck/main/scripts/install.sh -o vpsdeck-install.sh
+sudo VPSDECK_DOMAIN=panel.example.com VPSDECK_ACME_EMAIL=you@example.com bash vpsdeck-install.sh
+```
+
+Omit `VPSDECK_DOMAIN` to serve the panel on `http://<server-ip>:8080` (useful before DNS is pointed). With a domain, the installer writes `/etc/caddy/vpsdeck/panel.caddy`, gets a certificate automatically and binds the panel to loopback. The panel's own snippet is named `panel.caddy`; VPSDeck only rewrites `site-*.caddy` files.
+
+The installer is idempotent and:
+
+1. Installs base utilities (`curl`, `openssl`, `tar`, `gzip`, `gnupg`, `iproute2`).
+2. Installs feature packages on a fresh server — Docker Engine + Compose, Caddy, BIND 9, MariaDB, PostgreSQL — unless skipped (see flags below).
+3. Downloads the release binary for your architecture (or uses `VPSDECK_BIN=/path/to/vpsdeck`), verifies `checksums.txt`, and installs `/usr/local/bin/vpsdeck`.
+4. Creates `/var/lib/vpsdeck`, `/var/www/vpsdeck`, `/etc/vpsdeck/vpsdeck.env` and `vpsdeck.service`.
+5. Adds `import /etc/caddy/vpsdeck/*.caddy` to `/etc/caddy/Caddyfile` and `include "/etc/bind/vpsdeck/zones.conf";` to `/etc/bind/named.conf.local`, validating each and restoring a backup on failure.
+6. Starts `vpsdeck.service`, waits for `GET /api/health`, and prints the panel URL.
+
+Then open the panel URL and create the administrator account. Setup only works once, and there are no default credentials.
+
+| Installer variable | Effect |
+| --- | --- |
+| `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
+| `VPSDECK_ACME_EMAIL` | ACME account email for that site |
+| `VPSDECK_VERSION` | Release version to download (default `0.1.0`) |
+| `VPSDECK_BIN` | Install this local binary instead of downloading |
+| `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
+| `VPSDECK_SKIP_CADDY=1` | Skip Caddy |
+| `VPSDECK_SKIP_DNS=1` | Skip BIND 9 |
+| `VPSDECK_SKIP_DATABASES=1` | Skip MariaDB and PostgreSQL |
+| `VPSDECK_SKIP_PACKAGES=1` | Skip all optional package installation |
+
+Check the host after installation:
+
+```bash
+vpsdeck doctor
+systemctl status vpsdeck
+journalctl -u vpsdeck -f
+```
+
+> **Upgrading from a checkout:** `make release` creates the same `vpsdeck-linux-amd64.tar.gz` / `arm64` archives and `checksums.txt`.
+
+### Manual installation
+
+<details>
+<summary>Install without the script</summary>
+
+```bash
+# 1. Build (or download a release binary)
+make build                 # -> bin/vpsdeck
+
+# 2. Binary + directories
+sudo install -m 0755 bin/vpsdeck /usr/local/bin/vpsdeck
+sudo mkdir -p /etc/vpsdeck /var/lib/vpsdeck /var/www/vpsdeck /etc/caddy/vpsdeck /etc/bind/vpsdeck /var/lib/bind/vpsdeck
+sudo chmod 700 /etc/vpsdeck /var/lib/vpsdeck
+
+# 3. Configuration (see packaging/vpsdeck.env.example for every option)
+sudo cp packaging/vpsdeck.env.example /etc/vpsdeck/vpsdeck.env
+
+# 4. systemd
+sudo cp packaging/vpsdeck.service /etc/systemd/system/vpsdeck.service
+sudo systemctl daemon-reload && sudo systemctl enable --now vpsdeck
+
+# 5. Caddy include (Caddyfile must exist and be valid before adding this line)
+echo 'import /etc/caddy/vpsdeck/*.caddy' | sudo tee -a /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+
+# 6. BIND include (only if you want the panel to publish zones)
+printf '// Managed by VPSDeck\n' | sudo tee /etc/bind/vpsdeck/zones.conf
+echo 'include "/etc/bind/vpsdeck/zones.conf";' | sudo tee -a /etc/bind/named.conf.local
+sudo named-checkconf && sudo systemctl reload named
+```
+
+The panel runs as root by design: Docker, systemd, Caddy/BIND reloads and local database socket/peer authentication need it. See [SECURITY.md](SECURITY.md).
+</details>
+
+## How the integrations work
+
+| Area | Tool used | What VPSDeck manages |
+| --- | --- | --- |
+| Websites | **Caddy** | `site-<id>.caddy` snippets in `/etc/caddy/vpsdeck`, validation via `caddy validate`, reload via `systemctl reload caddy`; rollback restores previous snippets |
+| DNS | **BIND 9** | `db.<domain>` files in `/var/lib/bind/vpsdeck`, aggregate `/etc/bind/vpsdeck/zones.conf`, checks with `named-checkzone` and `named-checkconf`, reloads `named`; rollback restores files |
+| Docker | **Docker CLI + Compose v2** | Containers, images, volumes, networks; managed stacks in `/var/lib/vpsdeck/stacks/<name>/docker-compose.yml` as project `vpsdeck-<name>` |
+| Databases | **MariaDB/MySQL**, **PostgreSQL** | `mysql`/`mariadb` client (root socket) and `runuser -u postgres -- psql`; dumps via `mysqldump`/`mariadb-dump` and `pg_dump` |
+| Email | **Docker Mailserver** | Stack in `/var/lib/vpsdeck/mail/`, container `vpsdeck-mail`, accounts via `docker exec … setup`, Rspamd DKIM via `setup config dkim` |
+| Server & audit | **systemd**, `/proc`, **ufw/fail2ban checks** | Metrics collector, service actions, security posture, SQLite audit log |
+
+### Wiring Caddy
+
+The main Caddyfile must import the VPSDeck sites directory:
+
+```caddyfile
+import /etc/caddy/vpsdeck/*.caddy
+```
+
+VPSDeck refuses to write site snippets in live mode if the import is missing. When all sites are disabled, the generated dry-run Caddyfile simply drops the import.
+
+### Wiring BIND
+
+`named.conf.local` includes one generated file:
+
+```bind
+include "/etc/bind/vpsdeck/zones.conf";
+```
+
+VPSDeck rewrites `zones.conf` with every zone declaration on each apply. No globbing is required from BIND. The zone files use `ns1.<domain>` and `ns2.<domain>` as nameservers unless you add explicit `NS` records on `@`. Delegating your domain to this server (or an external DNS provider) remains a manual step at your registrar; use **Export zone** to move records elsewhere.
+
+### Email requirements
+
+- A hostname such as `mail.example.com` with an A record pointing to the VPS; set a matching PTR record at your VPS provider.
+- Free ports **25, 143, 465, 587, 993** (many providers block outbound 25 by default).
+- Publish the MX, SPF, DMARC, DKIM and mail host A records — the Email page prepares all of them.
+- **TLS:** VPSDeck generates a self-signed certificate by default so SMTP/IMAP are encrypted immediately. For a trusted certificate, put Let's Encrypt `fullchain.pem` and `privkey.pem` in `/etc/letsencrypt/live/<mail-hostname>/` before the first deploy, or replace the files in `<data>/mail/certs/` and restart the mail container.
+- **ClamAV is disabled** in the generated env file to keep memory use modest; enable it in `<data>/mail/mailserver.env` if you want antivirus scanning.
+- Webmail is not bundled. Deploy Roundcube or SnappyMail as a Compose stack from the Docker page, or connect any IMAP/SMTP client.
+
+## Configuration
+
+All settings are environment variables read by `vpsdeck serve`. The installer writes them to `/etc/vpsdeck/vpsdeck.env`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VPSDECK_ADDR` | `:8080` (`127.0.0.1:8080` with a panel domain) | HTTP listen address |
+| `VPSDECK_DATA_DIR` | `/var/lib/vpsdeck` | SQLite DB, backups, Compose stacks, mail data, generated dry-run configs |
+| `VPSDECK_WEB_ROOT` | `/var/www/vpsdeck` | Default/parent directory for static and PHP site roots |
+| `VPSDECK_CADDYFILE` | `/etc/caddy/Caddyfile` | Main Caddyfile validated before reload |
+| `VPSDECK_CADDY_SITES_DIR` | `/etc/caddy/vpsdeck` | Directory for `site-*.caddy` snippets |
+| `VPSDECK_CADDY_BIN` | `caddy` | Caddy binary |
+| `VPSDECK_DNS_ZONES_DIR` | `/var/lib/bind/vpsdeck` | Rendered zone files (`db.<domain>`) |
+| `VPSDECK_DNS_CONF_DIR` | `/etc/bind/vpsdeck` | Aggregate `zones.conf` include file |
+| `VPSDECK_NAMED_CHECKZONE` | `named-checkzone` | Zone syntax checker |
+| `VPSDECK_NAMED_CHECKCONF` | `named-checkconf` | BIND configuration checker |
+| `VPSDECK_DOCKER_BIN` | `docker` | Docker CLI |
+| `VPSDECK_MAIL_CONTAINER` | `vpsdeck-mail` | Name of the managed Docker Mailserver container |
+| `VPSDECK_MYSQL_USER` / `VPSDECK_MYSQL_PASSWORD` / `VPSDECK_MYSQL_HOST` | `root` / empty / empty (socket) | MariaDB/MySQL admin credentials (optional overrides) |
+| `VPSDECK_PSQL_OS_USER` | `postgres` | OS account used via `runuser` for `psql`/`pg_dump`; set `none` to call clients directly |
+| `VPSDECK_PG_PASSWORD` | empty | Optional `PGPASSWORD` when not using `runuser` |
+| `VPSDECK_SECURE_COOKIES` | `0` | Force the `Secure` cookie flag (HTTPS is auto-detected from `X-Forwarded-Proto`) |
+| `VPSDECK_ALLOW_EXTERNAL_ROOTS` | `0` | Allow website document roots outside `VPSDECK_WEB_ROOT` |
+| `VPSDECK_DRY_RUN` | `0` | Generate configs under `<data>/generated`, skip Caddy/BIND reloads and Compose starts |
+
+### Dry-run mode
+
+`VPSDECK_DRY_RUN=1` is intended for development, demos and CI: Caddy snippets and BIND zones are written under `<data>/generated`, downloads and backups work, and no service is reloaded. Direct Docker container/image/volume actions still talk to the real Docker daemon. Never use dry-run as a security boundary.
+
+## CLI
+
+```text
+vpsdeck serve      Start the panel (default)
+vpsdeck doctor     Check OS, tools, root privileges and Docker reachability
+vpsdeck version    Print the version
+vpsdeck help       Show help
+```
+
+## API overview
+
+All `/api/*` endpoints except auth bootstrap require a session cookie; state-changing requests also require `X-CSRF-Token`. Errors are `{"error":"…"}`.
+
+| Group | Endpoints |
+| --- | --- |
+| Auth | `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password`, `PUT /api/auth/profile` |
+| System | `GET /api/health`, `GET /api/dashboard`, `GET /api/server`, `POST /api/server/services/{name}/{action}`, `GET /api/settings`, `GET /api/activity` |
+| Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply` |
+| Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
+| Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
+| Databases | `GET|POST /api/databases`, `DELETE /api/databases/{engine}/{name}`, `POST /api/databases/{engine}/{name}/backup`, `POST …/users/{user}/password`, `DELETE …/users/{user}`, `POST /api/databases/query` |
+| Email | `GET /api/email`, `POST /api/email/deploy`, `POST|DELETE /api/email/domains…`, `POST …/dkim`, `POST …/dns`, `POST /api/email/mailboxes`, `DELETE …/mailboxes/{id}`, `POST …/mailboxes/{id}/password`, `POST|DELETE /api/email/aliases…` |
+| Backups | `GET|POST /api/backups`, `GET /api/backups/{id}/download`, `DELETE /api/backups/{id}` |
+
+## Development
+
+```bash
+git clone https://github.com/shafiqnoorzai/vpsdeck.git
+cd vpsdeck
+go test ./...
+make check      # gofmt + go vet + go test
+make build      # bin/vpsdeck
+make run        # dry-run on http://127.0.0.1:18080, data under /tmp/vpsdeck-dev
+```
+
+- **Backend:** Go 1.24+, `modernc.org/sqlite` (pure Go), `golang.org/x/crypto/bcrypt`. No CGO needed for release builds.
+- **Frontend:** vanilla ES modules and CSS in `web/static`, embedded with `go:embed`. Edit files, rebuild, reload. No npm or bundler. Fonts are self-hosted WOFF2 (Bricolage Grotesque, DM Sans, IBM Plex Mono).
+- **Tests:** unit and integration tests across `integrations`, `panel`, `store` and `system`, including an `httptest` end-to-end flow and fake-runner tests for config rollback, Docker argv, SQL quoting and Mailserver commands.
+- During development the full UI was driven in headless Chromium (Puppeteer) across all pages, modals, CRUD flows, SQL console, email DNS/DKIM flows, backups, dark theme and a 390×844 mobile viewport. Local shims were used for Docker Mailserver and database clients; host Docker was exercised read-only.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sync algorithms, and [docs/FEATURES.md](docs/FEATURES.md) for the research-backed feature matrix.
+
+## Limitations & roadmap
+
+VPSDeck 0.1.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+
+- No 2FA, API tokens, multi-user roles/resellers, file manager, web terminal, cron editor or firewall/fail2ban rule editor.
+- DNS publishing targets the local BIND server; Cloudflare/Route 53 integrations are not built in (export and copy-ready records are).
+- Backups are local with manual restore; scheduling and S3/SFTP targets are future work.
+- Mail data/account state lives in Docker Mailserver; changes made outside VPSDeck are not imported back.
+- Restoring a panel snapshot or website archive is documented/manual.
+
+Planned next steps: two-factor authentication, scheduled off-server backups, Cloudflare DNS, firewall/fail2ban rule management, app catalogue (WordPress, Roundcube, Gitea, Uptime Kuma…), and a restore workflow.
+
+## Research & prior art
+
+The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io/features/), [HestiaCP](https://hestiacp.com/features.html), [Virtualmin](https://www.virtualmin.com/features/), [1Panel](https://1panel.pro/), [Coolify](https://github.com/coollabsio/coolify) and the [Docker Mailserver documentation](https://docker-mailserver.github.io/docker-mailserver/latest/). Details and the resulting matrix are in [docs/FEATURES.md](docs/FEATURES.md).
+
+## Project status
+
+VPSDeck 0.1.0 was built and verified on Debian 13:
+
+- `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
+- The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including light/dark themes and a 390×844 mobile viewport.
+- Caddy config validation ran against a real Caddy binary. BIND reloads, live database servers and the Docker Mailserver `setup` CLI were exercised with fake runners/shims so the build machine's host services were not modified; Docker container listing, stats, inspect and logs ran against the real Docker daemon.
+- `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
+
+## Security
+
+VPSDeck is root-equivalent administration. Put it behind HTTPS, restrict who can reach it, keep the host patched, and back up off-server. Read [SECURITY.md](SECURITY.md) before exposing it to the internet.
+
+## License
+
+[MIT](LICENSE) © 2026 Shafiq Noorzai

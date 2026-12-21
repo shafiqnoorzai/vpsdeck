@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="VPSDeck — a modern server control panel for Debian and Ubuntu.">
+  <title>VPSDeck · Server control panel</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="boot">
+      <svg class="boot-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="10" y="13" width="44" height="10" rx="5" fill="#e45d36"/>
+        <rect x="10" y="27" width="34" height="10" rx="5" fill="#2aa198"/>
+        <rect x="10" y="41" width="24" height="10" rx="5" fill="#eaf2ef"/>
+        <circle cx="47" cy="46" r="4" fill="#e45d36"/>
+      </svg>
+      <p>Waking the deck…</p>
+    </div>
+  </div>
+  <div id="toasts" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+  <div id="modal-root"></div>
+</body>
+</html>

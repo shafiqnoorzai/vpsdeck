@@ -1,0 +1,160 @@
+# Architecture
+
+VPSDeck is a single Go binary with an embedded single-page frontend and an embedded SQLite database.
+
+```mermaid
+flowchart LR
+    subgraph Browser["Browser (embedded SPA)"]
+        UI["Vanilla JS modules<br/>no build step"]
+    end
+
+    subgraph VPSDeck["vpsdeck serve (Go)"]
+        API["net/http API<br/>sessions · CSRF · audit"]
+        Panel["internal/panel<br/>REST handlers"]
+        Integrations["internal/integrations<br/>Caddy · BIND · Docker · DB · Mail"]
+        Store["internal/store<br/>SQLite"]
+        Sys["internal/system<br/>metrics · services · runner"]
+    end
+
+    subgraph Host["Debian / Ubuntu host"]
+        Caddy["Caddy<br/>Caddyfile + /etc/caddy/vpsdeck"]
+        BIND["BIND 9<br/>zones.conf + /var/lib/bind/vpsdeck"]
+        Docker["Docker Engine + Compose"]
+        DMS["vpsdeck-mail container<br/>(Docker Mailserver)"]
+        DB["MariaDB / MySQL<br/>PostgreSQL"]
+        Systemd["systemd units"]
+    end
+
+    UI -->|"JSON + X-CSRF-Token"| API
+    API --> Panel
+    Panel --> Store
+    Panel --> Sys
+    Panel --> Integrations
+    Integrations -->|"write, validate, reload"| Caddy
+    Integrations -->|"zone files, check, reload"| BIND
+    Integrations -->|"CLI (argv arrays)"| Docker
+    Integrations -->|"docker exec / compose"| DMS
+    Integrations -->|"mysql/psql/dump CLIs"| DB
+    Sys -->|"systemctl"| Systemd
+```
+
+## Packages
+
+| Path | Responsibility |
+| --- | --- |
+| `cmd/vpsdeck` | CLI entrypoint: `serve`, `doctor`, `version`, `help`; graceful shutdown |
+| `internal/config` | Environment-driven configuration with Debian/Ubuntu defaults and dry-run path derivation |
+| `internal/store` | SQLite schema, migrations, all persistence queries and models |
+| `internal/system` | `Runner` abstraction (`LocalRunner` uses `exec.CommandContext` without a shell), host facts, `/proc`-based metrics collector, systemd services, security posture |
+| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL and Docker Mailserver logic, plus validators |
+| `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups |
+| `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, eleven page modules, one stylesheet, self-hosted fonts |
+| `scripts/install.sh` | Self-contained Debian/Ubuntu installer |
+| `packaging/` | Reference systemd unit and environment file |
+
+## Request lifecycle
+
+1. The SPA calls `/api/...` with the session cookie (`vpsdeck_session`, HttpOnly, SameSite=Lax, `Secure` when the request arrived over HTTPS or `VPSDECK_SECURE_COOKIES=1`).
+2. `auth` middleware hashes the cookie token (SHA-256), loads the session + user from SQLite, rejects expired sessions, and for `POST`/`PUT`/`PATCH`/`DELETE` compares the `X-CSRF-Token` header with the session's CSRF token using constant-time comparison.
+3. Handlers validate input, perform work, write an audit row (`activity`) with user, action, target, status, detail and IP, then return JSON. Errors are always `{"error":"..."}` with a meaningful status code.
+4. Security headers on every response: strict CSP (`script-src 'self'`, no inline scripts, local fonts), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
+5. Login attempts are rate limited per IP (8 per 5 minutes) and reset on success. Setup is only possible while no user exists, guarded by a mutex.
+
+## Integration mechanics
+
+### Websites (Caddy)
+
+- Each active site is rendered to `site-<id>.caddy` in `VPSDECK_CADDY_SITES_DIR` (default `/etc/caddy/vpsdeck`). The main Caddyfile imports that directory with `import /etc/caddy/vpsdeck/*.caddy`.
+- `Caddy.Sync` takes a snapshot of existing `site-*.caddy` files, writes the desired state, removes snippets for disabled/deleted sites, then:
+  - **live mode:** checks the Caddyfile imports the sites directory, runs `caddy validate --config <Caddyfile> --adapter caddyfile`, then `systemctl reload caddy`. Any failure restores the snapshot.
+  - **dry-run mode:** generates the snippets plus a standalone `generated/caddy/Caddyfile` under the data directory and validates it with `caddy validate` when the binary exists. Caddy is never reloaded.
+- Site types:
+  - `static`: `root *`, `encode zstd gzip`, `file_server`.
+  - `php`: same plus `php_fastcgi unix//run/php/php<version>-fpm.sock` (the PHP-FPM pool must exist).
+  - `proxy`: `reverse_proxy <upstream>`.
+- TLS modes: `auto` (Caddy/Let's Encrypt), `internal` (`tls internal`), `custom` (`tls <cert> <key>`), `off` (`http://` addresses).
+- Document roots must be inside `VPSDECK_WEB_ROOT` unless `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`. New static/PHP roots get a starter `index.html`.
+- A duplicate domain or overlapping alias returns `409 Conflict`; a newly added site is rolled back if Caddy rejects the generated config.
+
+### DNS & domains (BIND)
+
+- Domains and DNS records live in SQLite. Records are validated and normalised before saving: A/AAAA via `net.ParseIP`, hostnames via label rules, CAA and SRV syntax, TTL 60–86400, priority 0–65535, relative names (`@`, `*`, `_dmarc`, `mail._domainkey`, …).
+- `RenderZone` creates a standards-shaped primary zone: `$ORIGIN`, SOA with serial, default `ns1`/`ns2` (or explicit apex NS records), TTLs, quoted/split TXT strings (255-byte chunks), fully qualified CNAME/MX/NS/SRV targets.
+- `BIND.Sync` stages each zone in a temp directory, runs `named-checkzone <domain> <file>` when available, writes `db.<domain>` files to `VPSDECK_DNS_ZONES_DIR`, writes a single aggregate `zones.conf` to `VPSDECK_DNS_CONF_DIR`, runs `named-checkconf` (live mode) and `systemctl reload named`, restoring all previous files on any failure. Serials advance monotonically even for two applies within the same second.
+- The installer adds one line to `/etc/bind/named.conf.local`: `include "/etc/bind/vpsdeck/zones.conf";`. No glob support is required from BIND.
+- Zone export and DNS lookups (`A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`, `SRV`, and `CAA` via `dig`) are available even when BIND is absent.
+
+### Docker
+
+- `Docker` wraps the Docker CLI (`-a --no-trunc` JSON lines for containers, stats merged by name because `docker stats` reports short IDs, images, volumes, networks, `compose ls`). No Docker SDK is required.
+- Container creation validates image references, names, port mappings, environment keys, volume mappings, restart policy, network and hostname before building an argv array for `docker run -d`. Values are never passed through a shell.
+- Compose stacks live under `<data>/stacks/<slug>/docker-compose.yml` (mode 0600, directory 0700) and are deployed as project `vpsdeck-<slug>`. A new or edited file is validated with `docker compose config -q`; on failure the previous file is restored. External Compose projects on the host are listed read-only.
+- Inspect returns a compact detail model. The UI masks environment values whose keys look sensitive (`PASS`, `TOKEN`, `SECRET`, `KEY`, `CREDENTIAL`, `AUTH`) and offers a reveal toggle.
+- Dry-run skips `compose up` but still validates the file; direct container/image/volume/network actions are always live Docker operations.
+
+### Databases
+
+- **MariaDB / MySQL:** uses `mysql` (or `mariadb`) over the local socket as `root` by default. Queries go through `information_schema` / `mysql.user` and a batch/raw TSV parser for the SQL console. Database creation runs `CREATE DATABASE`, `CREATE USER` (host `localhost`, or `%` when remote access is enabled) and `GRANT` with backtick-quoted identifiers and escaped literals.
+- **PostgreSQL:** uses `runuser -u postgres -- psql` by default (`VPSDECK_PSQL_OS_USER=none` disables `runuser`). Creation runs `CREATE ROLE … LOGIN PASSWORD` then `CREATE DATABASE … OWNER`; a failed `CREATE DATABASE` drops the freshly created role. SQL console output uses `psql --csv` and Go's CSV reader.
+- **SQL console:** 1,000-row result cap, 20-second command timeout, 100 KB statement cap, database name must be a strict identifier. Every query is audited with its first 160 characters.
+- **Dumps:** `mysqldump`/`mariadb-dump --single-transaction --quick --routines --triggers --events` or `pg_dump --no-owner --no-privileges`; written with mode 0600 into the backups directory and recorded as a `database` backup.
+- Passwords are generated with `crypto/rand` (24 chars), returned once in the response, and never stored.
+
+### Email (Docker Mailserver)
+
+- `Mail.Deploy` prepares `<data>/mail/` with Compose and env files and persistent DMS volumes (`config`, `mail-data`, `mail-state`, `mail-logs`), plus `certs/` mounted at `/etc/ssl/mail/`.
+- TLS: if `/etc/letsencrypt/live/<hostname>/{fullchain.pem,privkey.pem}` exist they are copied; otherwise a 2048-bit RSA self-signed certificate is generated with Go's `crypto/x509`. Trusted TLS requires replacing the certificate files and restarting the container.
+- Environment: Rspamd enabled (spam/DKIM), OpenDKIM/OpenDMARC/policyd-spf legacy services disabled, ClamAV off (memory saving), quotas on, spoof protection on, manual TLS paths, optional `POSTMASTER_ADDRESS`.
+- Account operations call `docker exec vpsdeck-mail setup …`:
+  - `setup email add <email> <password>` then `setup quota set <email> <n>M` (rolled back with `setup email del -y` if quota fails)
+  - `setup email del -y <email>`, `setup email update <email> <password>`
+  - `setup alias add|del`
+  - `setup config dkim --force domain <domain> selector mail`, then reads `/tmp/docker-mailserver/rspamd/dkim/<domain>-mail.public.dns.txt`
+- The panel mirrors mail domains, mailboxes and aliases in SQLite for display and counts. Operations fail cleanly if the container is not deployed or not running. If the mirror insert fails after DMS succeeded, the DMS change is rolled back.
+- Email DNS checklist: MX (`@ → mail host`, priority 10), SPF (`v=spf1 mx ~all`), DMARC (`v=DMARC1; p=none; rua=mailto:postmaster@<domain>`), DKIM (`mail._domainkey`), and a host A record when the mail hostname sits inside the managed zone. "Add missing records to zone" inserts missing values into the local DNS zone and runs the BIND sync.
+
+### Backups
+
+- Stored under `<data>/backups` (0700), files mode 0600, with metadata in SQLite.
+- `panel`: consistent SQLite snapshot via `VACUUM INTO`, tarred with a `metadata.json`.
+- `site`: `tar.gz` of a static/PHP document root; regular files and directories only (symlinks and special files skipped).
+- `database`: SQL dump from the Databases page.
+- Downloads stream the file with `Content-Disposition: attachment`. Restore is intentionally manual.
+
+## Data model
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : has
+    users ||--o{ activity : performs
+    domains ||--o{ dns_records : contains
+    mail_domains ||--o{ mailboxes : groups
+    mail_domains ||--o{ aliases : groups
+    backups
+    sites
+    settings
+```
+
+- `users`, `sessions` (SHA-256 token hash, CSRF token, expiry), `settings`, `activity`
+- `domains` (1) → `dns_records` (N) with `ON DELETE CASCADE`
+- `sites` (domains and aliases unique across sites, enforced in validation)
+- `mail_domains`, `mailboxes`, `aliases` (mirror of Docker Mailserver state)
+- `backups`
+
+Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mode, foreign keys, and a 5-second busy timeout. A single connection is used to keep write transactions simple.
+
+## Frontend
+
+- No bundler or npm packages are required. `web/static/index.html` loads `theme.js` (sets the colour theme before paint) and `app.js` as an ES module with `type="module"`.
+- `app.js` owns auth rendering, the shell, navigation and error boundaries. `js/runtime.js` holds state, fetch/CSRF handling and lifecycle timers/cleanups. `js/ui.js` provides icons, formatting, modals, confirmation dialogs, toasts, credentials panels and downloads.
+- Each page module (`js/pages/*.js`) renders into a fresh detached view container, so a slow response from a previous route can never overwrite a newer page. Event handlers are delegated on the view root; inline HTML is always escaped with `esc()`.
+- All assets (fonts: Bricolage Grotesque, DM Sans, IBM Plex Mono) are self-hosted from `web/static`; there are no external CDN calls.
+- Responsive breakpoints cover 1280, 1080, 940, 720 and 480 px. `prefers-reduced-motion` disables transitions and animations.
+
+## Testing strategy
+
+- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, and Mailserver command/DKIM/quota flows.
+- `internal/store`: CRUD, uniqueness, cascades, session expiry cleanup.
+- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s.
+- `internal/system`: `/proc` parsing, collector ring/run loop, service validation, error formatting.
+- During development the UI was exercised in headless Chromium with a Puppeteer script covering every page, CRUD flows, modals, SQL console, mail/DNS actions, backups, theme switching and a 390×844 mobile viewport. Demo data used local shims for Docker Mailserver and database clients; real host Docker was used read-only for container listing/inspect/logs.
