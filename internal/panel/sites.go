@@ -138,10 +138,17 @@ func (s *Server) validateSiteInput(in siteInput, existingID int64) (store.Site, 
 		if out.Type == "php" {
 			ver := strings.TrimSpace(in.PHPVersion)
 			if ver == "" {
-				ver = "8.2"
+				ver = integrations.PreferredPHPVersion(s.cfg.PHPSocketDir)
 			}
 			if !integrations.IsValidPHPVersion(ver) {
-				return out, fmt.Errorf("PHP version must look like 8.2")
+				return out, fmt.Errorf("PHP version must look like 8.4")
+			}
+			if !integrations.PHPVersionInstalled(s.cfg.PHPSocketDir, ver) {
+				installed := integrations.InstalledPHPVersions(s.cfg.PHPSocketDir)
+				if len(installed) == 0 {
+					return out, fmt.Errorf("PHP-FPM is not installed or not running (no socket in %s). Install it with: apt install php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip", s.cfg.PHPSocketDir)
+				}
+				return out, fmt.Errorf("PHP %s-FPM is not running (missing %s). Installed versions: %s", ver, integrations.PHPSocketPath(s.cfg.PHPSocketDir, ver), strings.Join(installed, ", "))
 			}
 			out.PHPVersion = ver
 		} else {

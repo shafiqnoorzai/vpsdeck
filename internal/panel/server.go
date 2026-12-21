@@ -100,6 +100,7 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/sites/{id}", s.auth(http.HandlerFunc(s.handleDeleteSite)))
 	m.Handle("GET /api/sites/{id}/config", s.auth(http.HandlerFunc(s.handleSiteConfig)))
 	m.Handle("POST /api/sites/apply", s.auth(http.HandlerFunc(s.handleApplySites)))
+	m.Handle("GET /api/php", s.auth(http.HandlerFunc(s.handlePHPInfo)))
 
 	m.Handle("GET /api/domains", s.auth(http.HandlerFunc(s.handleListDomains)))
 	m.Handle("POST /api/domains", s.auth(http.HandlerFunc(s.handleCreateDomain)))

@@ -70,7 +70,7 @@ flowchart LR
   - **dry-run mode:** generates the snippets plus a standalone `generated/caddy/Caddyfile` under the data directory and validates it with `caddy validate` when the binary exists. Caddy is never reloaded.
 - Site types:
   - `static`: `root *`, `encode zstd gzip`, `file_server`.
-  - `php`: same plus `php_fastcgi unix//run/php/php<version>-fpm.sock` (the PHP-FPM pool must exist).
+  - `php`: same plus `php_fastcgi unix//run/php/php<version>-fpm.sock`. Before saving a PHP site, validation checks that the socket exists (or points at `VPSDECK_PHP_SOCKET_DIR`); `GET /api/php` reports the running pools to the UI, and the default version is the highest installed (8.4 on Debian 13). The installer installs `php-fpm`, `php-cli` and common extensions and starts the FPM service.
   - `proxy`: `reverse_proxy <upstream>`.
 - TLS modes: `auto` (Caddy/Let's Encrypt), `internal` (`tls internal`), `custom` (`tls <cert> <key>`), `off` (`http://` addresses).
 - Document roots must be inside `VPSDECK_WEB_ROOT` unless `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`. New static/PHP roots get a starter `index.html`.

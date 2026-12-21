@@ -24,9 +24,13 @@ func newFileTestServer(t *testing.T) (*httptest.Server, *testClient, config.Conf
 	tmp := t.TempDir()
 	t.Setenv("VPSDECK_DATA_DIR", filepath.Join(tmp, "data"))
 	t.Setenv("VPSDECK_WEB_ROOT", filepath.Join(tmp, "www"))
+	t.Setenv("VPSDECK_PHP_SOCKET_DIR", filepath.Join(tmp, "php-sock"))
 	t.Setenv("VPSDECK_DRY_RUN", "1")
 	cfg := config.Load()
 	if err := os.MkdirAll(cfg.WebRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.PHPSocketDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	st, err := store.Open(cfg.DataDir)

@@ -9,9 +9,10 @@
 #   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
 #                              and reverse-proxies to 127.0.0.1:8080.
 #   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-#   VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.0).
+#   VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.1).
 #   VPSDECK_BIN                Install this local binary instead of downloading a release.
 #   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
+#   VPSDECK_SKIP_PHP=1         Do not apt-install PHP-FPM and common extensions.
 #   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
 #   VPSDECK_SKIP_DNS=1         Do not apt-install BIND.
 #   VPSDECK_SKIP_DATABASES=1   Do not apt-install MariaDB / PostgreSQL.
@@ -49,9 +50,10 @@ Environment options:
   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
                              and reverse-proxies to 127.0.0.1:8080.
   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-  VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.0).
+  VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.1).
   VPSDECK_BIN                Install this local binary instead of downloading a release.
   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
+  VPSDECK_SKIP_PHP=1         Do not apt-install PHP-FPM and common extensions.
   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
   VPSDECK_SKIP_DNS=1         Do not apt-install BIND.
   VPSDECK_SKIP_DATABASES=1   Do not apt-install MariaDB / PostgreSQL.
@@ -79,7 +81,7 @@ if [ "$REQUESTED_VERSION" = "latest" ]; then
   RELEASE_LABEL="latest"
   RELEASE_TEXT="latest release"
 else
-  [[ "$REQUESTED_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must be 'latest' or a version like 0.2.0 (got: ${REQUESTED_VERSION})"
+  [[ "$REQUESTED_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must be 'latest' or a version like 0.2.1 (got: ${REQUESTED_VERSION})"
   RELEASE_LABEL="v${REQUESTED_VERSION}"
   RELEASE_TEXT="release ${RELEASE_LABEL}"
 fi
@@ -150,6 +152,31 @@ if [ "${VPSDECK_SKIP_PACKAGES:-0}" != "1" ]; then
       fi
     else
       warn "Docker CLI is still not on PATH. On Debian 13: apt-get install docker.io docker-cli; on Ubuntu: apt-get install docker.io"
+    fi
+  fi
+
+  if [ "${VPSDECK_SKIP_PHP:-0}" != "1" ]; then
+    log "PHP-FPM and common extensions"
+    if ! command -v php >/dev/null 2>&1; then
+      if apt-get install -y -qq php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip php-gd php-intl php-bcmath php-sqlite3 >/dev/null; then
+        ok "installed PHP-FPM and common extensions"
+      else
+        warn "could not install PHP-FPM packages from apt"
+      fi
+    else
+      ok "PHP already installed"
+    fi
+    FPM_UNITS=$(systemctl list-unit-files 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}' || true)
+    if [ -z "$FPM_UNITS" ]; then
+      warn "no php*-fpm.service unit found; PHP sites will not work until php-fpm is installed"
+    else
+      for unit in $FPM_UNITS; do
+        if systemctl enable --now "$unit" >/dev/null 2>&1 || systemctl start "$unit" >/dev/null 2>&1; then
+          ok "PHP-FPM active (${unit})"
+        else
+          warn "could not start ${unit}"
+        fi
+      done
     fi
   fi
 

@@ -107,11 +107,21 @@ async function reload() {
   renderAll();
 }
 
-function openSiteModal(site) {
+async function openSiteModal(site) {
   const editing = Boolean(site);
-  const s = site || { name: "", domain: "", aliases: "", type: "static", root_path: "", upstream: "", php_version: "8.2", tls_mode: "auto", cert_file: "", key_file: "", status: "active" };
+  let phpInfo = { supported: ["8.1", "8.2", "8.3", "8.4"], installed: [], socket_dir: "/run/php", default: "8.4" };
+  try { phpInfo = await api("/php"); } catch (_) { /* fall back to defaults; the API also validates */ }
+  const installed = Array.isArray(phpInfo.installed) ? phpInfo.installed : [];
+  const supported = Array.isArray(phpInfo.supported) && phpInfo.supported.length ? phpInfo.supported : ["8.1", "8.2", "8.3", "8.4"];
+  const fallback = phpInfo.default || installed[installed.length - 1] || "8.4";
+  const s = site || { name: "", domain: "", aliases: "", type: "static", root_path: "", upstream: "", php_version: fallback, tls_mode: "auto", cert_file: "", key_file: "", status: "active" };
   let siteType = s.type || "static";
-  const phpOpts = ["8.1", "8.2", "8.3", "8.4"].map((v) => `<option value="${v}" ${s.php_version === v ? "selected" : ""}>PHP ${v}</option>`).join("");
+  const currentPHP = s.php_version || fallback;
+  const phpOpts = supported.map((v) => `<option value="${v}" ${currentPHP === v ? "selected" : ""}>PHP ${v}${installed.includes(v) ? "" : " — not installed"}</option>`).join("");
+  const socketDir = phpInfo.socket_dir || "/run/php";
+  const phpHint = installed.length
+    ? `Connects to <code>unix/${esc(socketDir)}/php&lt;version&gt;-fpm.sock</code>. Running PHP-FPM sockets: <strong>${esc(installed.join(", "))}</strong>.`
+    : `No PHP-FPM socket found in <code>${esc(socketDir)}</code>. Install it first: <code>apt install php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip</code>, then reopen this dialog.`;
   const body = `<form id="site-form" novalidate>
     <div class="form-error" id="site-error" role="alert"></div>
     <div class="field"><span class="field-label">What kind of site is this?</span>
@@ -126,7 +136,7 @@ function openSiteModal(site) {
       <div class="field"><label for="sf-domain">Primary domain <span class="req">*</span></label><input class="input mono" id="sf-domain" value="${esc(s.domain)}" placeholder="example.com" required spellcheck="false" autocapitalize="off"></div>
       <div class="field span-2"><label for="sf-aliases">Domain aliases</label><input class="input mono" id="sf-aliases" value="${esc(s.aliases)}" placeholder="www.example.com, example.org" spellcheck="false" autocapitalize="off"><div class="hint">Optional, comma separated. Each alias gets its own HTTPS certificate and serves the same site.</div></div>
       <div class="field span-2" id="field-root"><label for="sf-root">Document root</label><input class="input mono" id="sf-root" value="${esc(s.root_path)}" placeholder="${esc((pageData.web_root || "/var/www/vpsdeck") + "/example.com")}" spellcheck="false"><div class="hint">Folder served by Caddy. Leave empty to use <code>${esc(pageData.web_root || "/var/www/vpsdeck")}/&lt;domain&gt;</code>. It is created with a starter page when new.</div></div>
-      <div class="field span-2 hidden" id="field-php"><label for="sf-php">PHP-FPM version</label><select class="input" id="sf-php">${phpOpts}</select><div class="hint">Connects to <code>unix//run/php/php&lt;version&gt;-fpm.sock</code>. Make sure that PHP-FPM pool is installed and running.</div></div>
+      <div class="field span-2 hidden" id="field-php"><label for="sf-php">PHP-FPM version</label><select class="input" id="sf-php">${phpOpts}</select><div class="hint" id="sf-php-hint">${phpHint}</div></div>
       <div class="field span-2 hidden" id="field-upstream"><label for="sf-upstream">Upstream address <span class="req">*</span></label><input class="input mono" id="sf-upstream" value="${esc(s.upstream)}" placeholder="127.0.0.1:3000" spellcheck="false"><div class="hint">Caddy proxies requests to this host and port. Websocket upgrades are handled automatically.</div></div>
       <div class="field"><label for="sf-tls">TLS / HTTPS</label><select class="input" id="sf-tls">
         <option value="auto" ${s.tls_mode === "auto" ? "selected" : ""}>Automatic HTTPS (Let's Encrypt)</option>
@@ -185,6 +195,10 @@ function openSiteModal(site) {
     };
     if (!payload.domain) return showFormError(err, "Enter the primary domain for this site.");
     if (siteType === "proxy" && !payload.upstream) return showFormError(err, "Enter the upstream address, for example 127.0.0.1:3000.");
+    if (siteType === "php") {
+      if (installed.length === 0) return showFormError(err, `PHP-FPM is not installed on this server (no socket in ${socketDir}). Install it first: apt install php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip`);
+      if (!installed.includes(payload.php_version)) return showFormError(err, `PHP ${payload.php_version}-FPM is not running. Installed versions: ${installed.join(", ")}.`);
+    }
     setBusy(save, true, editing ? "Saving and reloading…" : "Creating and reloading…");
     try {
       const res = await api(editing ? `/sites/${s.id}` : "/sites", { method: editing ? "PUT" : "POST", body: payload });

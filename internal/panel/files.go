@@ -113,6 +113,16 @@ func (s *Server) failFile(w http.ResponseWriter, err error) {
 	s.fail(w, status, msg)
 }
 
+func (s *Server) handlePHPInfo(w http.ResponseWriter, r *http.Request) {
+	installed := integrations.InstalledPHPVersions(s.cfg.PHPSocketDir)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"supported":  integrations.SupportedPHPVersions,
+		"installed":  installed,
+		"socket_dir": s.cfg.PHPSocketDir,
+		"default":    integrations.PreferredPHPVersion(s.cfg.PHPSocketDir),
+	})
+}
+
 func (s *Server) handleFileRoots(w http.ResponseWriter, r *http.Request) {
 	roots, _, err := s.fileRoots()
 	if err != nil {

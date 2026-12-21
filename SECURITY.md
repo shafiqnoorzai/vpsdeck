@@ -6,7 +6,7 @@ VPSDeck is an administrator control panel: anyone who can sign in can change web
 
 Open a private security advisory through GitHub ("Security" → "Report a vulnerability") on `shafiqnoorzai/vpsdeck`, or contact the maintainer directly. Please include reproduction steps, affected version and impact. Do not open a public issue for an unpatched vulnerability.
 
-## Design controls in 0.2.0
+## Design controls in 0.2.1
 
 - Passwords are hashed with bcrypt (cost 11) and never logged. The first admin password must be at least 12 characters.
 - Session tokens are 256-bit random values; only their SHA-256 hash is stored. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when HTTPS is detected. Sessions expire after 12 hours (7 days with "keep me signed in").
@@ -24,7 +24,7 @@ Open a private security advisory through GitHub ("Security" → "Report a vulner
 
 - Put the panel behind HTTPS. Either install with `VPSDECK_DOMAIN=panel.example.com` (Caddy obtains a certificate) or reverse-proxy the panel's HTTP port through your own TLS terminator. Set `VPSDECK_SECURE_COOKIES=1` if your proxy does not send `X-Forwarded-Proto: https`.
 - Do not expose port 8080 directly to the public internet when using a domain. Restrict it with a firewall or bind it to loopback.
-- Restrict access by IP allowlist or a VPN where possible. 2FA and user roles are not part of 0.2.0.
+- Restrict access by IP allowlist or a VPN where possible. 2FA and user roles are not part of 0.2.1.
 - Keep the host patched (`unattended-upgrades`), enable a firewall (for example UFW: allow 22, 80, 443; only 25/143/465/587/993 if running mail) and fail2ban.
 - Sign in over a trusted network. The SQL console intentionally executes administrator-level SQL and the terminal-style actions are powerful.
 - VPSDeck needs root for Docker, Caddy/BIND reloads, systemd control and local database socket/peer auth. Run it only on a server you control and do not expose the data directory (`/var/lib/vpsdeck`) to other users; it is created with mode 0700.

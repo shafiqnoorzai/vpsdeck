@@ -37,6 +37,7 @@ More screenshots: [backups](docs/screenshots/backups.png), [server](docs/screens
 
 ### Websites
 - Static sites, PHP apps (PHP-FPM 8.x socket) and reverse proxies, with domain aliases.
+- **PHP-FPM ready:** the installer installs `php-fpm`, `php-cli` and common extensions (MySQL, curl, mbstring, XML, zip, GD, intl, bcmath, SQLite) and starts the distro's FPM pool. The website dialog reads the live FPM sockets and only offers versions that are actually running; saving a PHP site without its socket returns a clear install hint instead of a 502.
 - Automatic HTTPS via Caddy (Let's Encrypt), internal self-signed TLS, custom certificate files, or HTTP only.
 - `caddy validate` before every reload; a bad config is rolled back so other sites stay online during validation, and reload failures restore the previous snippets.
 - Starter page created for new static/PHP roots; view the generated Caddy block from the UI; enable/disable sites with one click.
@@ -110,7 +111,7 @@ Omit `VPSDECK_DOMAIN` to serve the panel on `http://<server-ip>:8080` (useful be
 The installer is idempotent and:
 
 1. Installs base utilities (`curl`, `openssl`, `tar`, `gzip`, `gnupg`, `iproute2`).
-2. Installs feature packages on a fresh server — Docker Engine + Compose, Caddy, BIND 9, MariaDB, PostgreSQL — unless skipped (see flags below).
+2. Installs feature packages on a fresh server — Docker Engine + Compose, PHP-FPM with common extensions, Caddy, BIND 9, MariaDB, PostgreSQL — unless skipped (see flags below).
 3. Downloads the release binary for your architecture (or uses `VPSDECK_BIN=/path/to/vpsdeck`), verifies `checksums.txt`, and installs `/usr/local/bin/vpsdeck`.
 4. Creates `/var/lib/vpsdeck`, `/var/www/vpsdeck`, `/etc/vpsdeck/vpsdeck.env` and `vpsdeck.service`.
 5. Adds `import /etc/caddy/vpsdeck/*.caddy` to `/etc/caddy/Caddyfile` and `include "/etc/bind/vpsdeck/zones.conf";` to `/etc/bind/named.conf.local`, validating each and restoring a backup on failure.
@@ -122,9 +123,10 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.2.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.2.1`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
+| `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
 | `VPSDECK_SKIP_CADDY=1` | Skip Caddy |
 | `VPSDECK_SKIP_DNS=1` | Skip BIND 9 |
 | `VPSDECK_SKIP_DATABASES=1` | Skip MariaDB and PostgreSQL |
@@ -233,6 +235,7 @@ All settings are environment variables read by `vpsdeck serve`. The installer wr
 | `VPSDECK_NAMED_CHECKCONF` | `named-checkconf` | BIND configuration checker |
 | `VPSDECK_DOCKER_BIN` | `docker` | Docker CLI |
 | `VPSDECK_MAIL_CONTAINER` | `vpsdeck-mail` | Name of the managed Docker Mailserver container |
+| `VPSDECK_PHP_SOCKET_DIR` | `/run/php` | Directory scanned for running `php<version>-fpm.sock` pools |
 | `VPSDECK_MYSQL_USER` / `VPSDECK_MYSQL_PASSWORD` / `VPSDECK_MYSQL_HOST` | `root` / empty / empty (socket) | MariaDB/MySQL admin credentials (optional overrides) |
 | `VPSDECK_PSQL_OS_USER` | `postgres` | OS account used via `runuser` for `psql`/`pg_dump`; set `none` to call clients directly |
 | `VPSDECK_PG_PASSWORD` | empty | Optional `PGPASSWORD` when not using `runuser` |
@@ -261,7 +264,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | --- | --- |
 | Auth | `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password`, `PUT /api/auth/profile` |
 | System | `GET /api/health`, `GET /api/dashboard`, `GET /api/server`, `POST /api/server/services/{name}/{action}`, `GET /api/settings`, `GET /api/activity` |
-| Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply` |
+| Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply`, `GET /api/php` |
 | Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `DELETE /api/files` |
 | Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
 | Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
@@ -289,7 +292,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.2.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.2.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -306,7 +309,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.2.0 was built and verified on Debian 13:
+VPSDeck 0.2.1 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -314,6 +317,12 @@ VPSDeck 0.2.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.2.1
+
+- **PHP-FPM setup:** the installer now installs and starts `php-fpm`, `php-cli` and common extensions (mysql, curl, mbstring, xml, zip, gd, intl, bcmath, sqlite3), with `VPSDECK_SKIP_PHP=1` to opt out.
+- **No more silent 502s:** `GET /api/php` reports which PHP-FPM sockets are running; the website dialog marks uninstalled versions and rejects missing ones with an `apt install` hint. Server-side validation refuses to save a PHP site when its FPM socket is absent, and the default version follows the highest installed pool (PHP 8.4 on Debian 13).
+- Version 0.2.1.
 
 ### 0.2.0
 
