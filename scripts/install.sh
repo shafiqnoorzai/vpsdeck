@@ -20,7 +20,6 @@
 set -Eeuo pipefail
 
 REPO="shafiqnoorzai/vpsdeck"
-VERSION="${VPSDECK_VERSION:-0.1.0}"
 DOMAIN="${VPSDECK_DOMAIN:-}"
 ACME_EMAIL="${VPSDECK_ACME_EMAIL:-}"
 ENV_FILE="/etc/vpsdeck/vpsdeck.env"
@@ -71,6 +70,10 @@ fi
 [ -r /etc/os-release ] || die "cannot read /etc/os-release"
 # shellcheck disable=SC1091
 . /etc/os-release
+# Note: /etc/os-release defines VERSION, VERSION_ID, etc. Keep the requested
+# VPSDeck release in its own variable so os-release cannot overwrite it.
+RELEASE_VERSION="${VPSDECK_VERSION:-0.1.0}"
+[[ "$RELEASE_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must look like 0.1.0 (got: ${RELEASE_VERSION})"
 case "${ID:-}" in
   debian|ubuntu) ;;
   *) die "VPSDeck targets Debian and Ubuntu; detected ${PRETTY_NAME:-unknown OS}" ;;
@@ -83,7 +86,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m); releases exist for amd64 and arm64" ;;
 esac
 
-log "Installing VPSDeck ${VERSION} on ${PRETTY_NAME} (${ARCH})"
+log "Installing VPSDeck ${RELEASE_VERSION} on ${PRETTY_NAME} (${ARCH})"
 
 # ---------------------------------------------------------------------------
 # 1. Base tools
@@ -170,8 +173,8 @@ elif [ -x "$(dirname "$0")/../bin/vpsdeck" ]; then
   ok "using checkout binary ${BIN_SRC}"
 else
   ASSET="vpsdeck-linux-${ARCH}.tar.gz"
-  URL="https://github.com/${REPO}/releases/download/v${VERSION}"
-  log "Downloading ${ASSET} from GitHub release v${VERSION}"
+  URL="https://github.com/${REPO}/releases/download/v${RELEASE_VERSION}"
+  log "Downloading ${ASSET} from GitHub release v${RELEASE_VERSION}"
   curl -fsSL "${URL}/${ASSET}" -o "${TMPDIR_DL}/${ASSET}" || die "download failed: ${URL}/${ASSET}. Set VPSDECK_BIN or build with 'make release'."
   if curl -fsSL "${URL}/checksums.txt" -o "${TMPDIR_DL}/checksums.txt"; then
     ( cd "$TMPDIR_DL" && grep "  ${ASSET}\$" checksums.txt | sha256sum -c - >/dev/null ) || die "checksum verification failed for ${ASSET}"
@@ -366,7 +369,7 @@ fi
 # ---------------------------------------------------------------------------
 cat <<EOF
 
-VPSDeck ${VERSION} is installed.
+VPSDeck ${RELEASE_VERSION} is installed.
 
   Panel URL    ${ACCESS_URL}
   First visit  open the URL in a browser and create the administrator account (setup happens once)
