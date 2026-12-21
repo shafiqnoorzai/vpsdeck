@@ -38,8 +38,32 @@ warn() { printf '\033[1;33m  warn\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m  error\033[0m %s\n' "$*" >&2; exit 1; }
 trap 'die "installer stopped unexpectedly at line ${LINENO}"' ERR
 
+usage() {
+  cat <<'EOF'
+VPSDeck installer for Debian 12/13 and Ubuntu 22.04/24.04/26.04.
+
+Usage:
+  sudo bash scripts/install.sh
+  sudo VPSDECK_DOMAIN=panel.example.com VPSDECK_ACME_EMAIL=you@example.com bash scripts/install.sh
+
+Environment options:
+  VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
+                             and reverse-proxies to 127.0.0.1:8080.
+  VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
+  VPSDECK_VERSION            Release to download (default: 0.1.0).
+  VPSDECK_BIN                Install this local binary instead of downloading a release.
+  VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
+  VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
+  VPSDECK_SKIP_DNS=1         Do not apt-install BIND.
+  VPSDECK_SKIP_DATABASES=1   Do not apt-install MariaDB / PostgreSQL.
+  VPSDECK_SKIP_PACKAGES=1    Skip all optional feature package installation.
+
+Runtime configuration for the panel is written to /etc/vpsdeck/vpsdeck.env.
+EOF
+}
+
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  usage
   exit 0
 fi
 
