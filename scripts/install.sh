@@ -9,7 +9,7 @@
 #   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
 #                              and reverse-proxies to 127.0.0.1:8080.
 #   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-#   VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.1.1).
+#   VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.0).
 #   VPSDECK_BIN                Install this local binary instead of downloading a release.
 #   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
 #   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
@@ -49,7 +49,7 @@ Environment options:
   VPSDECK_DOMAIN             Optional FQDN for the panel. When set, Caddy terminates HTTPS
                              and reverse-proxies to 127.0.0.1:8080.
   VPSDECK_ACME_EMAIL         Optional Let's Encrypt account email for that site.
-  VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.1.1).
+  VPSDECK_VERSION            Release to download (default: latest; or a tag such as 0.2.0).
   VPSDECK_BIN                Install this local binary instead of downloading a release.
   VPSDECK_SKIP_DOCKER=1      Do not apt-install Docker / Compose.
   VPSDECK_SKIP_CADDY=1       Do not apt-install Caddy.
@@ -79,7 +79,7 @@ if [ "$REQUESTED_VERSION" = "latest" ]; then
   RELEASE_LABEL="latest"
   RELEASE_TEXT="latest release"
 else
-  [[ "$REQUESTED_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must be 'latest' or a version like 0.1.1 (got: ${REQUESTED_VERSION})"
+  [[ "$REQUESTED_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || die "VPSDECK_VERSION must be 'latest' or a version like 0.2.0 (got: ${REQUESTED_VERSION})"
   RELEASE_LABEL="v${REQUESTED_VERSION}"
   RELEASE_TEXT="release ${RELEASE_LABEL}"
 fi

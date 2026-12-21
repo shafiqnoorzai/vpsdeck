@@ -31,6 +31,12 @@ const ICONS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="2.2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
   file: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
+  folderPlus: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 11v6M9 14h6"/>',
+  filePlus: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M12 12v6M9 15h6"/>',
+  upload: '<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M4 20h16"/>',
+  save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/>',
+  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
   shield: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.7 7 9.5 4.1-1.8 7-5.3 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
   alert: '<path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4M12 17h.01"/>',
@@ -433,6 +439,11 @@ const ACTION_LABELS = {
   "email.alias.delete": "Deleted alias",
   "backup.create": "Created backup",
   "backup.delete": "Deleted backup",
+  "file.upload": "Uploaded file(s)",
+  "file.write": "Saved file",
+  "file.mkdir": "Created folder",
+  "file.rename": "Renamed file",
+  "file.delete": "Deleted file",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",
@@ -454,6 +465,7 @@ export function actionIcon(action) {
   if (action.startsWith("database.")) return "database";
   if (action.startsWith("email.")) return "mail";
   if (action.startsWith("backup.")) return "archive";
+  if (action.startsWith("file.")) return "folder";
   if (action.startsWith("service.")) return "wrench";
   return "activity";
 }

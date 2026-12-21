@@ -13,6 +13,8 @@ export const state = {
   dbEngine: "mysql",
   mailDomain: null,
   dnsZone: null,
+  fmRoot: null,
+  fmPath: "",
 };
 
 export const hooks = {

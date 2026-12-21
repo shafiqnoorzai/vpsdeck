@@ -59,6 +59,7 @@ function rowHTML(s) {
     <td>${tlsBadge(s.tls_mode)}</td>
     <td><button type="button" class="status-toggle ${s.status === "active" ? "" : "off"}" data-toggle-site="${s.id}" title="${s.status === "active" ? "Click to disable" : "Click to enable"}"><span class="status-dot"></span>${s.status === "active" ? "Active" : "Disabled"}</button></td>
     <td><div class="row-actions">
+      ${s.type !== "proxy" ? `<a class="btn btn-sm btn-icon btn-ghost" href="#/files?root=site-${s.id}" title="Browse site files" aria-label="Browse files for ${esc(s.domain)}">${icon("folder")}</a>` : ""}
       <button type="button" class="btn btn-sm btn-icon btn-ghost" data-config-site="${s.id}" title="View Caddy config" aria-label="View Caddy config for ${esc(s.domain)}">${icon("code")}</button>
       <button type="button" class="btn btn-sm btn-icon btn-ghost" data-edit-site="${s.id}" title="Edit website" aria-label="Edit ${esc(s.domain)}">${icon("edit")}</button>
       <button type="button" class="btn btn-sm btn-icon btn-ghost" data-delete-site="${s.id}" title="Delete website" aria-label="Delete ${esc(s.domain)}" style="color:var(--red)">${icon("trash")}</button>

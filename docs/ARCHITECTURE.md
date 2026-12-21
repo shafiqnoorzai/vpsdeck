@@ -46,9 +46,9 @@ flowchart LR
 | `internal/config` | Environment-driven configuration with Debian/Ubuntu defaults and dry-run path derivation |
 | `internal/store` | SQLite schema, migrations, all persistence queries and models |
 | `internal/system` | `Runner` abstraction (`LocalRunner` uses `exec.CommandContext` without a shell), host facts, `/proc`-based metrics collector, systemd services, security posture |
-| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL and Docker Mailserver logic, plus validators |
+| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL, Docker Mailserver and the confined file manager (`files.go`), plus validators |
 | `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups |
-| `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, eleven page modules, one stylesheet, self-hosted fonts |
+| `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, twelve page modules (including `files.js`), one stylesheet, self-hosted fonts |
 | `scripts/install.sh` | Self-contained Debian/Ubuntu installer |
 | `packaging/` | Reference systemd unit and environment file |
 
@@ -75,6 +75,16 @@ flowchart LR
 - TLS modes: `auto` (Caddy/Let's Encrypt), `internal` (`tls internal`), `custom` (`tls <cert> <key>`), `off` (`http://` addresses).
 - Document roots must be inside `VPSDECK_WEB_ROOT` unless `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`. New static/PHP roots get a starter `index.html`.
 - A duplicate domain or overlapping alias returns `409 Conflict`; a newly added site is rolled back if Caddy rejects the generated config.
+
+### File manager
+
+- Allowed roots are built on every request from `VPSDECK_WEB_ROOT` (location id `base`) plus each static/PHP site's document root (`site-<id>`). Proxy sites are skipped; roots outside the web root are only included when `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`.
+- The SPA sends only a location id and a path relative to that root — never a filesystem path. `CleanRelPath` rejects `..`, absolute paths, backslashes, NUL/control characters and over-long components; `lstatParentChain` walks every parent with `Lstat` and refuses symlinks. The location root itself comes from trusted configuration.
+- Reads: `List` returns type/size/mtime/mode plus an `editable` hint (text extension and ≤ 1 MiB). `ReadText` rejects directories, symlinks, binaries (NUL or invalid UTF-8) and files over 1 MiB.
+- Writes (`WriteText`, uploads) use a temp file + chmod/chown + rename in the destination directory. Existing files keep their mode and owner; new files/folders inherit the parent directory's owner with 0644/0755 so web-server processes can still manage them. Editor saves are capped at 2 MiB; upload requests at 64 MiB.
+- Upload conflicts are checked before writing anything; a 409 returns the conflict list so the UI can ask to overwrite. Overwrites replace files atomically and preserve regular-file mode/owner.
+- Rename only changes the final component in place. Delete removes files/symlinks directly; folders need `recursive=1` (the UI requires typing the folder name) and the location root can never be renamed or deleted.
+- Every mutation is recorded in the activity log as `file.write`, `file.mkdir`, `file.upload`, `file.rename` or `file.delete` with the location and relative path, never file contents.
 
 ### DNS & domains (BIND)
 
@@ -153,8 +163,8 @@ Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mod
 
 ## Testing strategy
 
-- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, and Mailserver command/DKIM/quota flows.
+- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, Mailserver command/DKIM/quota flows, and file-manager confinement/atomic writes/upload conflicts/symlink rejection (`files_test.go`).
 - `internal/store`: CRUD, uniqueness, cascades, session expiry cleanup.
-- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s.
+- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s; plus a dedicated file-manager API flow (`files_test.go`) covering write/read/download, mkdir, rename, upload conflicts/overwrite, recursive delete, symlink confinement and audit entries.
 - `internal/system`: `/proc` parsing, collector ring/run loop, service validation, error formatting.
 - During development the UI was exercised in headless Chromium with a Puppeteer script covering every page, CRUD flows, modals, SQL console, mail/DNS actions, backups, theme switching and a 390×844 mobile viewport. Demo data used local shims for Docker Mailserver and database clients; real host Docker was used read-only for container listing/inspect/logs.

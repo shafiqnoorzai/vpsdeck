@@ -21,7 +21,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 
 ## Feature matrix
 
-| Capability | Common in panels | VPSDeck 0.1.1 |
+| Capability | Common in panels | VPSDeck 0.2.0 |
 | --- | --- | --- |
 | Static, PHP and reverse-proxy websites | Yes | Yes — Caddy blocks with validation and rollback |
 | Automatic HTTPS / custom certificates | Yes | Yes — Let's Encrypt via Caddy, internal, custom files, or HTTP only |
@@ -29,7 +29,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | DNS records and zone export | Yes | Yes — A, AAAA, CNAME, MX, TXT, NS, SRV, CAA; BIND zone render, check, reload, export |
 | Domain renewal tracking | Sometimes | Yes — registrar, expiry, nameservers, notes; expiring-soon indicators |
 | Local DNS publishing | Yes (Hestia/Virtualmin) | Yes — BIND 9 with `named-checkzone` validation and atomically restored failures |
-| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.1.1 — zone export and copy-ready records provided instead |
+| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.2.0 — zone export and copy-ready records provided instead |
 | Docker containers (run, start/stop, logs, inspect) | Yes | Yes — with CPU/memory stats and masked secret env vars |
 | Docker Compose stacks | Yes (Coolify/1Panel) | Yes — managed stacks with validated deploy, edit/redeploy, restart, down and remove |
 | Images, volumes, networks | Yes | Yes — list, pull/create, remove |
@@ -41,11 +41,12 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | Webmail | Yes (Roundcube) | Not bundled — any IMAP/SMTP client works; Roundcube can be deployed as a Compose stack |
 | Backups | Yes (local + remote) | Local archives and dumps with download; off-server schedule/restore are roadmap |
 | Firewall / brute-force UI | Yes | Read-only posture checks; service control via systemd; UFW/fail2ban automation is roadmap |
-| File manager / web terminal | Yes | Not in 0.1.1 |
+| File manager | Yes | Yes — browse website roots, upload (64 MB, drag-and-drop, overwrite confirmation), edit text in the browser, folders, rename, download, recursive delete; path/symlink confined |
+| Web terminal | Yes | Not yet |
 | Multi-user / reseller roles | Yes | Single administrator account + audit log |
 | Monitoring | Yes | Live CPU/memory/disk gauges, 30-minute history, service status |
-| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.1.0) |
-| Cron / scheduled tasks | Yes | Not in 0.1.1 |
+| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.2.0) |
+| Cron / scheduled tasks | Yes | Not in 0.2.0 |
 | One-click app catalogue | Yes | Compose editor + examples; curated catalogue is roadmap |
 
 ## Product decisions
@@ -54,3 +55,4 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 - **Integrate the distro's real tools.** Caddy, BIND, Docker, MariaDB/MySQL, PostgreSQL and Docker Mailserver are the source of truth for their domains. VPSDeck orchestrates them through CLI calls without a shell, validates generated files, and restores previous configs when a reload fails.
 - **SQLite mirrors only panel metadata.** Mailboxes, aliases and DKIM values are mirrored for display because Docker Mailserver is authoritative; passwords are never stored. DNS records, domains, website settings, users, sessions and audit history live in SQLite.
 - **Safe by construction.** Argument arrays instead of shell strings, strict identifier/hostname/port validation, CSRF tokens, HTTP-only session cookies, bcrypt(11), CSP and clickjacking headers, secret env masking in the inspect drawer, typed confirmation for destructive actions.
+- **File manager without a filesystem backdoor.** 0.2.0 adds file management scoped to `VPSDECK_WEB_ROOT` and static/PHP site roots. Relative paths are parsed strictly (no `..`, absolute paths, NUL or control characters), every parent component is checked with `Lstat` so symlinks are never followed, and writes are atomic with mode/owner preservation. This covers the file-management need without exposing `/etc` or the rest of the host.

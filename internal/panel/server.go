@@ -42,6 +42,7 @@ type Server struct {
 	docker *integrations.Docker
 	db     *integrations.Database
 	mail   *integrations.Mail
+	files  *integrations.FileManager
 
 	mux    *http.ServeMux
 	static fs.FS
@@ -69,6 +70,7 @@ func New(cfg config.Config, st *store.Store, runner system.Runner, metrics *syst
 	s.docker = &integrations.Docker{Bin: cfg.DockerBin, DataDir: cfg.DataDir, DryRun: cfg.DryRun, Runner: runner}
 	s.db = integrations.NewDatabase(runner)
 	s.mail = &integrations.Mail{Container: cfg.MailContainer, DataDir: cfg.DataDir, DryRun: cfg.DryRun, Runner: runner, Docker: s.docker}
+	s.files = &integrations.FileManager{}
 	s.mux = http.NewServeMux()
 	s.routes()
 	return s
@@ -153,6 +155,16 @@ func (s *Server) routes() {
 	m.Handle("POST /api/backups", s.auth(http.HandlerFunc(s.handleCreateBackup)))
 	m.Handle("GET /api/backups/{id}/download", s.auth(http.HandlerFunc(s.handleDownloadBackup)))
 	m.Handle("DELETE /api/backups/{id}", s.auth(http.HandlerFunc(s.handleDeleteBackup)))
+
+	m.Handle("GET /api/files/roots", s.auth(http.HandlerFunc(s.handleFileRoots)))
+	m.Handle("GET /api/files", s.auth(http.HandlerFunc(s.handleFileList)))
+	m.Handle("GET /api/files/read", s.auth(http.HandlerFunc(s.handleFileRead)))
+	m.Handle("PUT /api/files/write", s.auth(http.HandlerFunc(s.handleFileWrite)))
+	m.Handle("POST /api/files/mkdir", s.auth(http.HandlerFunc(s.handleFileMkdir)))
+	m.Handle("POST /api/files/rename", s.auth(http.HandlerFunc(s.handleFileRename)))
+	m.Handle("DELETE /api/files", s.auth(http.HandlerFunc(s.handleFileDelete)))
+	m.Handle("POST /api/files/upload", s.auth(http.HandlerFunc(s.handleFileUpload)))
+	m.Handle("GET /api/files/download", s.auth(http.HandlerFunc(s.handleFileDownload)))
 
 	m.HandleFunc("/", s.handleStatic)
 }

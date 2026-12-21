@@ -1,6 +1,6 @@
 # VPSDeck
 
-**A modern server control panel for Debian and Ubuntu.** Websites, Docker, email, DNS, domains, databases and backups in one focused, single-binary panel.
+**A modern server control panel for Debian and Ubuntu.** Websites, file manager, Docker, email, DNS, domains, databases and backups in one focused, single-binary panel.
 
 [![CI](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/shafiqnoorzai/vpsdeck)](https://github.com/shafiqnoorzai/vpsdeck/releases)
@@ -9,24 +9,27 @@
 
 ![VPSDeck dashboard](docs/screenshots/dashboard.png)
 
-VPSDeck is for people who run a VPS and want a clean control panel without giving up the real Linux tools underneath. It writes and validates Caddy site configs, BIND zones, Docker Compose stacks, database objects and Docker Mailserver accounts — and shows every change in an audit log.
+VPSDeck is for people who run a VPS and want a clean control panel without giving up the real Linux tools underneath. It writes and validates Caddy site configs, BIND zones, Docker Compose stacks, database objects and Docker Mailserver accounts, manages website files, and shows every change in an audit log.
 
 - **Single 11 MB binary** with the full frontend, fonts and SQLite embedded. No Node.js, no external CDN, no separate database server.
 - **Real integrations, not mock-ups:** Caddy, BIND 9, Docker + Compose, MariaDB/MySQL, PostgreSQL and Docker Mailserver.
 - **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
+- **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
 
 ## A look inside
 
-| Overview | Docker |
+| Overview | File manager |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Docker](docs/screenshots/docker.png) |
-| **Email** | **Databases** |
-| ![Email](docs/screenshots/email.png) | ![Databases](docs/screenshots/databases.png) |
-| **Websites** | **DNS** |
-| ![Websites](docs/screenshots/websites.png) | ![DNS](docs/screenshots/dns.png) |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![File manager](docs/screenshots/files.png) |
+| **Docker** | **Databases** |
+| ![Docker](docs/screenshots/docker.png) | ![Databases](docs/screenshots/databases.png) |
+| **Email** | **Websites** |
+| ![Email](docs/screenshots/email.png) | ![Websites](docs/screenshots/websites.png) |
+| **DNS** | **Domains** |
+| ![DNS](docs/screenshots/dns.png) | ![Domains](docs/screenshots/domains.png) |
 
-More screenshots: [domains](docs/screenshots/domains.png), [backups](docs/screenshots/backups.png), [server](docs/screenshots/server.png), [SQL console](docs/screenshots/sql-console.png), [dark dashboard](docs/screenshots/dashboard-dark.png), [mobile](docs/screenshots/mobile.png), [login](docs/screenshots/login.png).
+More screenshots: [backups](docs/screenshots/backups.png), [server](docs/screenshots/server.png), [SQL console](docs/screenshots/sql-console.png), [dark dashboard](docs/screenshots/dashboard-dark.png), [mobile](docs/screenshots/mobile.png), [login](docs/screenshots/login.png).
 
 > UI screenshots use demo data in dry-run mode; the container list on the Docker page comes from a real Docker host.
 
@@ -38,6 +41,16 @@ More screenshots: [domains](docs/screenshots/domains.png), [backups](docs/screen
 - `caddy validate` before every reload; a bad config is rolled back so other sites stay online during validation, and reload failures restore the previous snippets.
 - Starter page created for new static/PHP roots; view the generated Caddy block from the UI; enable/disable sites with one click.
 - "Apply all configs" re-syncs Caddy from panel state at any time.
+
+### File manager
+- A **Files** page under Hosting lists every location you can manage: the base website root (`VPSDECK_WEB_ROOT`) and each static/PHP site's document root. Proxy sites are excluded.
+- Browse folders with breadcrumbs, filter the current folder, toggle hidden dotfiles, and sort-by-name listing (folders, symlinks, files).
+- **Upload** multiple files with the Upload button or by dragging and dropping onto the panel (64 MB per request). Existing filenames trigger an overwrite confirmation before anything is written.
+- **Edit text files** in the browser: HTML, CSS, JS/TS, JSON, PHP, Python, Go, Markdown, YAML, `.htaccess`, `.env` and similar files up to 1 MB load in an editor with line/byte count, Tab indentation and Ctrl/Cmd+S saves (up to 2 MB). Binary or larger files are shown as non-editable and can be downloaded.
+- Create files and folders, rename items inside their folder, download files, delete files, and delete folders recursively with typed confirmation.
+- New and edited files keep their permissions and owner; new files inherit their parent folder's owner so PHP-FPM/Caddy can keep working normally. Writes are atomic (temp file + rename).
+- Access is confined to the listed roots. Absolute paths, `..`, backslashes, NUL/control characters and symlinks in any parent component are rejected; deleting a symlink only removes the link, never its target.
+- **Files** buttons in the Websites table jump straight to that site's document root. Every write, upload, rename, mkdir and delete is recorded in the activity log.
 
 ### Docker & Compose
 - Containers with live CPU/memory usage, state, ports and Compose project labels.
@@ -109,7 +122,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.1.1`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.2.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_CADDY=1` | Skip Caddy |
@@ -165,7 +178,8 @@ The panel runs as root by design: Docker, systemd, Caddy/BIND reloads and local 
 
 | Area | Tool used | What VPSDeck manages |
 | --- | --- | --- |
-| Websites | **Caddy** | `site-<id>.caddy` snippets in `/etc/caddy/vpsdeck`, validation via `caddy validate`, reload via `systemctl reload caddy`; rollback restores previous snippets |
+| Websites | **Caddy** | `site-<id>.caddy` snippets in `/etc/caddy/vpsdeck`, validation via `caddy validate`, reload via `systemctl reload caddy`; rollback restores previous snippets; document roots are managed through the Files page |
+| File manager | **Go `os` stdlib** | Confined to `VPSDECK_WEB_ROOT` and static/PHP site roots; symlink and traversal safe, atomic writes, owner/mode preservation, 64 MB uploads, 1 MB text edits |
 | DNS | **BIND 9** | `db.<domain>` files in `/var/lib/bind/vpsdeck`, aggregate `/etc/bind/vpsdeck/zones.conf`, checks with `named-checkzone` and `named-checkconf`, reloads `named`; rollback restores files |
 | Docker | **Docker CLI + Compose v2** | Containers, images, volumes, networks; managed stacks in `/var/lib/vpsdeck/stacks/<name>/docker-compose.yml` as project `vpsdeck-<name>` |
 | Databases | **MariaDB/MySQL**, **PostgreSQL** | `mysql`/`mariadb` client (root socket) and `runuser -u postgres -- psql`; dumps via `mysqldump`/`mariadb-dump` and `pg_dump` |
@@ -248,6 +262,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | Auth | `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password`, `PUT /api/auth/profile` |
 | System | `GET /api/health`, `GET /api/dashboard`, `GET /api/server`, `POST /api/server/services/{name}/{action}`, `GET /api/settings`, `GET /api/activity` |
 | Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply` |
+| Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `DELETE /api/files` |
 | Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
 | Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
 | Databases | `GET|POST /api/databases`, `DELETE /api/databases/{engine}/{name}`, `POST /api/databases/{engine}/{name}/backup`, `POST …/users/{user}/password`, `DELETE …/users/{user}`, `POST /api/databases/query` |
@@ -267,16 +282,17 @@ make run        # dry-run on http://127.0.0.1:18080, data under /tmp/vpsdeck-dev
 
 - **Backend:** Go 1.24+, `modernc.org/sqlite` (pure Go), `golang.org/x/crypto/bcrypt`. No CGO needed for release builds.
 - **Frontend:** vanilla ES modules and CSS in `web/static`, embedded with `go:embed`. Edit files, rebuild, reload. No npm or bundler. Fonts are self-hosted WOFF2 (Bricolage Grotesque, DM Sans, IBM Plex Mono).
-- **Tests:** unit and integration tests across `integrations`, `panel`, `store` and `system`, including an `httptest` end-to-end flow and fake-runner tests for config rollback, Docker argv, SQL quoting and Mailserver commands.
-- During development the full UI was driven in headless Chromium (Puppeteer) across all pages, modals, CRUD flows, SQL console, email DNS/DKIM flows, backups, dark theme and a 390×844 mobile viewport. Local shims were used for Docker Mailserver and database clients; host Docker was exercised read-only.
+- **Tests:** unit and integration tests across `integrations`, `panel`, `store` and `system`, including an `httptest` end-to-end flow, file-manager confinement/upload/editor tests, and fake-runner tests for config rollback, Docker argv, SQL quoting and Mailserver commands.
+- During development the full UI was driven in headless Chromium (Puppeteer) across all pages, modals, CRUD flows, file-manager uploads/edits/conflicts/deletes, SQL console, email DNS/DKIM flows, backups, dark theme and a 390×844 mobile viewport. Local shims were used for Docker Mailserver and database clients; host Docker was exercised read-only.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sync algorithms, and [docs/FEATURES.md](docs/FEATURES.md) for the research-backed feature matrix.
 
 ## Limitations & roadmap
 
-VPSDeck 0.1.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.2.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
-- No 2FA, API tokens, multi-user roles/resellers, file manager, web terminal, cron editor or firewall/fail2ban rule editor.
+- No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
+- The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
 - DNS publishing targets the local BIND server; Cloudflare/Route 53 integrations are not built in (export and copy-ready records are).
 - Backups are local with manual restore; scheduling and S3/SFTP targets are future work.
 - Mail data/account state lives in Docker Mailserver; changes made outside VPSDeck are not imported back.
@@ -290,14 +306,21 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.1.1 was built and verified on Debian 13:
+VPSDeck 0.2.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
-- The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including light/dark themes and a 390×844 mobile viewport.
+- The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
 - Caddy config validation ran against a real Caddy binary. BIND reloads, live database servers and the Docker Mailserver `setup` CLI were exercised with fake runners/shims so the build machine's host services were not modified; Docker container listing, stats, inspect and logs ran against the real Docker daemon.
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.2.0
+
+- New **File manager** page: browse website roots, upload files (button or drag-and-drop, overwrite confirmation), create and edit text files in an in-browser editor, create folders, rename, download and delete (recursive folder delete requires typed confirmation).
+- Confinement and safety: access limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; traversal and symlink escapes rejected; atomic writes; existing mode/owner preserved and parent ownership inherited; uploads capped at 64 MB per request.
+- Files shortcuts from the Websites table, hidden-file toggle and folder filtering, activity-log entries for file operations, and responsive/mobile layout.
+- Version 0.2.0.
 
 ### 0.1.1
 
