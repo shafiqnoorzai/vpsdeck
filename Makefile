@@ -1,4 +1,4 @@
-VERSION ?= 0.12.0
+VERSION ?= 0.12.1
 BINARY  := bin/vpsdeck
 LDFLAGS := -s -w -X github.com/shafiqnoorzai/vpsdeck/internal/config.Version=$(VERSION)
 

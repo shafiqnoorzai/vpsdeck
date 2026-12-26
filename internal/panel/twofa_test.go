@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,13 @@ func TestTwoFactorAPIFlow(t *testing.T) {
 	secret, _ := setup["secret"].(string)
 	if len(secret) < 20 || !strings.HasPrefix(setup["otpauth_uri"].(string), "otpauth://totp/VPSDeck:filetest?") {
 		t.Fatalf("setup response wrong: %v", setup)
+	}
+	qr, _ := setup["qr_data_url"].(string)
+	if !strings.HasPrefix(qr, "data:image/png;base64,") {
+		t.Fatalf("setup QR data URL missing: %v", setup["qr_data_url"])
+	}
+	if png, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(qr, "data:image/png;base64,")); err != nil || len(png) < 100 || string(png[:8]) != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("setup QR is not a valid PNG (len=%d err=%v)", len(png), err)
 	}
 	// Enabling also needs a valid code; setup cannot be confirmed with a bad one.
 	c.expect("POST", "/api/auth/2fa/enable", map[string]any{"code": "000000"}, 400)

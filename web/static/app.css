@@ -888,6 +888,12 @@ html[data-theme="dark"] .fm-crumb { color: var(--teal-bright); }
 .usage-main { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usage-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- 2FA setup QR ---------- */
+.tfa-setup-top { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.tfa-qr-box { flex: none; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; line-height: 0; }
+.tfa-qr-box img { display: block; width: 200px; height: 200px; image-rendering: pixelated; }
+@media (max-width: 560px) { .tfa-setup-top { flex-direction: column; align-items: flex-start; } }
+
 /* ---------- upload manager dock ---------- */
 .upload-dock { position: fixed; right: 22px; bottom: 22px; z-index: 55; width: min(390px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden; }
 .upload-dock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; background: var(--surface-2); border-bottom: 1px solid var(--line); }

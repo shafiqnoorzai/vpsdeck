@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/shafiqnoorzai/vpsdeck/internal/store"
 )
@@ -295,8 +298,15 @@ func (s *Server) handleSetupTwoFactor(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, "Could not save the two-factor secret.")
 		return
 	}
+	uri := TwoFactorURI(user.Username, secret)
+	png, err := qrcode.Encode(uri, qrcode.Medium, 256)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "Could not generate the QR code.")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"secret": secret, "account": user.Username, "issuer": twoFAIssuer, "otpauth_uri": TwoFactorURI(user.Username, secret),
+		"secret": secret, "account": user.Username, "issuer": twoFAIssuer, "otpauth_uri": uri,
+		"qr_data_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png),
 	})
 }
 

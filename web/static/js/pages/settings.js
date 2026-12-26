@@ -189,7 +189,13 @@ async function open2FASetup(view) {
     return;
   }
   const body = `<div class="form-error" id="tfa-error" role="alert"></div>
-    <p class="form-note" style="line-height:1.55">1. Add this account to your authenticator app. Choose <strong>Enter a setup key</strong> in the app and use the secret below (time-based, 6 digits, 30 seconds).</p>
+    <div class="tfa-setup-top">
+      <div class="tfa-qr-box">${setup.qr_data_url ? `<img class="tfa-qr" src="${esc(setup.qr_data_url)}" alt="Two-factor authentication QR code" width="200" height="200">` : ""}</div>
+      <div>
+        <p class="form-note" style="line-height:1.55;margin:0 0 8px"><strong>1. Scan this QR code</strong> with Google Authenticator, Bitwarden, 1Password, Aegis or another TOTP app.</p>
+        <p class="form-note" style="line-height:1.55;margin:0">No camera? Choose <strong>Enter a setup key</strong> in the app and use the secret below (time-based, 6 digits, 30 seconds).</p>
+      </div>
+    </div>
     <div class="creds-box" style="margin:10px 0">
       <div class="cred-row"><span>Account</span><code>${esc(setup.issuer)}:${esc(setup.account)}</code></div>
       <div class="cred-row"><span>Secret</span><code>${esc(setup.secret)}</code><button type="button" class="btn btn-sm" data-copy="${esc(setup.secret)}">${icon("copy")}Copy</button></div>
@@ -198,7 +204,8 @@ async function open2FASetup(view) {
     <div class="field"><label for="tfa-setup-code">2. Enter the 6-digit code shown in the app</label><input class="input mono" id="tfa-setup-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" spellcheck="false"></div>`;
   const m = openModal({
     title: "Set up two-factor authentication",
-    sub: "Add VPSDeck to your authenticator app, then confirm a code",
+    sub: "Scan the QR code with your authenticator app, then confirm a code",
+    size: "wide",
     body,
     footer: `<button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-primary" id="tfa-enable">${icon("shield")}Enable 2FA</button>`,
   });
