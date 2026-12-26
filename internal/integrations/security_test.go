@@ -11,8 +11,11 @@ import (
 
 func TestUFWParsingAndCommands(t *testing.T) {
 	status := ParseUFWStatus("Status: active\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n", "Added user rules (see 'ufw status' for running firewall):\nufw allow 22/tcp\nufw allow from 10.0.0.0/8 to any port 443 proto tcp\nufw deny 25/tcp\n")
-	if !status.Active || status.DefaultIncoming != "deny" || status.DefaultOutgoing != "allow" {
+	if status.Active != true || status.DefaultIncoming != "deny" || status.DefaultOutgoing != "allow" {
 		t.Errorf("status parse wrong: %+v", status)
+	}
+	if ParseUFWStatus("Status: inactive\n", "").Active {
+		t.Error("inactive UFW must not be parsed as active")
 	}
 	if len(status.Rules) != 3 || !status.Rules[0].Deletable || status.Rules[1].Source != "10.0.0.0/8" || status.Rules[2].Action != "deny" {
 		t.Errorf("rules parse wrong: %+v", status.Rules)

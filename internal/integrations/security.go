@@ -121,7 +121,8 @@ func ParseUFWStatus(statusOut, addedOut string) FirewallStatus {
 	for _, line := range strings.Split(statusOut, "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "Status:") {
-			st.Active = strings.Contains(strings.ToLower(t), "active")
+			fields := strings.Fields(t)
+			st.Active = len(fields) >= 2 && strings.EqualFold(fields[1], "active")
 		}
 		if strings.HasPrefix(t, "Default:") {
 			rest := strings.TrimSpace(strings.TrimPrefix(t, "Default:"))
