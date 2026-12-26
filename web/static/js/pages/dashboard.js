@@ -330,7 +330,10 @@ export async function render(view, query) {
     <section class="panel usage-panel">
       <div class="panel-head">
         <div class="panel-title-row"><div class="panel-title">System usage</div><div class="panel-sub">Live CPU, memory, swap/zram and disk · refreshed every 5 seconds</div></div>
-        <span class="badge badge-mono">${esc(data.host.hostname || "")}</span>
+        <div class="row" style="gap:8px;align-items:center">
+          <span class="badge badge-mono">${esc(data.host.hostname || "")}</span>
+          <button type="button" class="btn btn-sm" data-clear-cache title="Drop Linux page/slab cache, clear update cache and reload PHP-FPM to reset OPcache">${icon("trash")}Clear cache</button>
+        </div>
       </div>
       <div class="panel-body"><div class="sys-usage" id="sys-usage-body">${usageBody(data)}</div></div>
     </section>
@@ -398,6 +401,27 @@ export async function render(view, query) {
     }
     if (e.target.closest("[data-update-apply]")) {
       await applyPanelUpdate(view);
+      return;
+    }
+    const clearCache = e.target.closest("[data-clear-cache]");
+    if (clearCache) {
+      const ok = await confirmDialog({
+        title: "Clear system cache?",
+        message: "Free reclaimable Linux page cache and slab, clear VPSDeck's cached update check, and gracefully reload PHP-FPM to reset OPcache. Running websites and containers are not stopped.",
+        confirmText: "Clear cache",
+      });
+      if (!ok) return;
+      setBusy(clearCache, true, "Clearing…");
+      try {
+        const res = await api("/cache/clear", { method: "POST", body: {} });
+        toast(res.message || "Cache cleared.", "success");
+        data = await api("/dashboard");
+        paint(view, data, false);
+      } catch (err) {
+        toast(err.message || "Could not clear cache.", "error");
+      } finally {
+        setBusy(clearCache, false);
+      }
       return;
     }
     const quick = e.target.closest("[data-quick]");

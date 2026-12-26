@@ -453,6 +453,7 @@ const ACTION_LABELS = {
   "auth.2fa": "Two-factor authentication",
   "notifications.update": "Updated alert settings",
   "notifications.test": "Sent test notification",
+  "cache.clear": "Cleared cache",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",
@@ -477,6 +478,7 @@ export function actionIcon(action) {
   if (action.startsWith("file.")) return "folder";
   if (action.startsWith("app.")) return "grid";
   if (action.startsWith("update.")) return "download";
+  if (action.startsWith("cache.")) return "trash";
   if (action.startsWith("service.")) return "wrench";
   return "activity";
 }

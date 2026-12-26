@@ -233,6 +233,7 @@ func (s *Server) routes() {
 	m.Handle("GET /api/notifications", s.auth(http.HandlerFunc(s.handleGetNotifications)))
 	m.Handle("PUT /api/notifications", s.auth(http.HandlerFunc(s.handleUpdateNotifications)))
 	m.Handle("POST /api/notifications/test", s.auth(http.HandlerFunc(s.handleTestNotification)))
+	m.Handle("POST /api/cache/clear", s.auth(http.HandlerFunc(s.handleClearCache)))
 
 	m.HandleFunc("/", s.handleStatic)
 }
