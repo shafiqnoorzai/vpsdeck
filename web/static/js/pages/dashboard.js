@@ -61,6 +61,36 @@ function countStrip(d) {
     <div class="count-item"><div class="count-icon amber">${icon("archive")}</div><div><div class="count-val">${c.backups}</div><div class="count-label">Backups</div></div></div>`;
 }
 
+function usageBody(d) {
+  const h = d.host || {}, u = d.usage || {};
+  const memTotal = Number(u.memory_total || h.mem_total || 0);
+  const memUsed = Number(u.memory_used != null ? u.memory_used : Math.max(0, (h.mem_total || 0) - (h.mem_available || 0)));
+  const memPct = clampPercent(u.memory_percent != null ? u.memory_percent : d.metrics?.memory);
+  const cpuPct = clampPercent(d.metrics?.cpu);
+  const swapTotal = Number(u.swap_total || h.swap_total || 0);
+  const swapUsed = Number(u.swap_used != null ? u.swap_used : Math.max(0, (h.swap_total || 0) - (h.swap_free || 0)));
+  const swapPct = clampPercent(u.swap_percent != null ? u.swap_percent : (swapTotal ? (swapUsed / swapTotal) * 100 : 0));
+  const diskTotal = Number(u.disk_total || h.disk_total || 0);
+  const diskUsed = Number(u.disk_used || h.disk_used || 0);
+  const diskPct = clampPercent(u.disk_percent != null ? u.disk_percent : d.metrics?.disk);
+  const load1 = Number(u.load1 ?? h.load1 ?? 0), load5 = Number(u.load5 ?? h.load5 ?? 0), load15 = Number(u.load15 ?? h.load15 ?? 0);
+  const row = (key, label, pct, main, sub) => `<div class="usage-row" data-usage="${key}">
+      <div class="usage-top"><span class="usage-label">${label}</span><b class="usage-pct mono">${pct.toFixed(1)}%</b></div>
+      <div class="usage-bar ${key}"><span style="width:${pct.toFixed(1)}%"></span></div>
+      <div class="usage-main" title="${esc(main)}">${esc(main)}</div>
+      <div class="usage-sub" title="${esc(sub)}">${esc(sub)}</div>
+    </div>`;
+  const swapLabel = u.zram ? "Swap / zram" : "Swap";
+  const swapMain = swapTotal ? `${fmtBytes(swapUsed)} used` : "No swap configured";
+  const swapSub = swapTotal
+    ? `${fmtBytes(swapTotal)} total${u.zram ? ` · ${u.zram_device || "zram"} ${u.zram_algorithm || ""}`.trimEnd() : ""}`
+    : "zram or swap not enabled";
+  return row("cpu", "CPU", cpuPct, `${h.cpu_cores || u.cpu_cores || "—"} vCPU · load ${load1.toFixed(2)} / ${load5.toFixed(2)} / ${load15.toFixed(2)}`, `up ${fmtUptime(u.uptime ?? h.uptime ?? 0)}`)
+    + row("memory", "Memory", memPct, `${fmtBytes(memUsed)} used`, `${fmtBytes(memTotal)} total · ${fmtBytes(Math.max(0, memTotal - memUsed))} available`)
+    + row("swap", swapLabel, swapPct, swapMain, swapSub)
+    + row("disk", "Disk", diskPct, `${fmtBytes(diskUsed)} used`, `${fmtBytes(diskTotal)} total · ${fmtBytes(Math.max(0, diskTotal - diskUsed))} free`);
+}
+
 function chartSVG(history) {
   const H = 196, W = 640, L = 36, R = 14, T = 14, B = 26;
   const pts = (history || []).slice(-360);
@@ -147,6 +177,8 @@ function paint(view, d, full = true) {
     view.querySelector("#hero-sub").innerHTML = heroSub(host);
     view.querySelector("#hero-load").innerHTML = heroLoad(host);
     view.querySelector("#count-strip").innerHTML = countStrip(d);
+    const usageEl = view.querySelector("#sys-usage-body");
+    if (usageEl) usageEl.innerHTML = usageBody(d);
     view.querySelector("#chart-body").innerHTML = chartSVG(d.history);
     view.querySelector("#chart-legend").innerHTML = chartLegend(d);
     view.querySelector("#services-body").innerHTML = servicesBody(d);
@@ -295,6 +327,13 @@ export async function render(view, query) {
     </div>
     ${heroMarkup(data)}
     <div class="count-strip" id="count-strip">${countStrip(data)}</div>
+    <section class="panel usage-panel">
+      <div class="panel-head">
+        <div class="panel-title-row"><div class="panel-title">System usage</div><div class="panel-sub">Live CPU, memory, swap/zram and disk · refreshed every 5 seconds</div></div>
+        <span class="badge badge-mono">${esc(data.host.hostname || "")}</span>
+      </div>
+      <div class="panel-body"><div class="sys-usage" id="sys-usage-body">${usageBody(data)}</div></div>
+    </section>
     <div class="dash-grid">
       <div class="dash-main">
         <section class="panel">

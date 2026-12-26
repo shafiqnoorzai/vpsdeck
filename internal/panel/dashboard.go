@@ -55,6 +55,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"host":            host,
 		"metrics":         sample,
+		"usage":           system.SystemUsage(),
 		"history":         s.metrics.History(),
 		"services":        system.Services(ctx, s.runner),
 		"counts":          counts,

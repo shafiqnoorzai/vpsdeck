@@ -860,6 +860,21 @@ html[data-theme="dark"] .fm-crumb { color: var(--teal-bright); }
 .fm-layout + .notice { margin-top: 14px; }
 .fm-layout.with-upload-dock { padding-bottom: 300px; }
 
+/* ---------- system usage panel ---------- */
+.usage-panel { margin-bottom: 18px; }
+.sys-usage { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.usage-row { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.usage-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.usage-label { font-size: 12px; font-weight: 650; color: var(--muted); }
+.usage-pct { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.usage-bar { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.usage-bar span { display: block; height: 100%; border-radius: inherit; background: var(--teal); transition: width 0.35s ease; }
+.usage-bar.memory span { background: var(--accent); }
+.usage-bar.swap span { background: var(--blue); }
+.usage-bar.disk span { background: var(--amber); }
+.usage-main { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usage-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---------- upload manager dock ---------- */
 .upload-dock { position: fixed; right: 22px; bottom: 22px; z-index: 55; width: min(390px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden; }
 .upload-dock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
@@ -957,6 +972,7 @@ html[data-theme="dark"] .app-domain-link { color: var(--teal-bright); }
 @media (max-width: 1080px) {
   .content { padding: 20px 22px 46px; }
   .topbar { padding: 0 22px; }
+  .sys-usage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .backup-sched-grid { grid-template-columns: 1fr; gap: 11px; }
   .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fm-layout { grid-template-columns: minmax(0, 1fr); }
@@ -988,7 +1004,7 @@ html[data-theme="dark"] .app-domain-link { color: var(--teal-bright); }
   .steps-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
-  .grid-2, .grid-3, .grid-4, .engine-switch, .security-list, .machine-grid, .app-grid { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .grid-4, .engine-switch, .security-list, .machine-grid, .app-grid, .sys-usage { grid-template-columns: 1fr; }
   .app-store-bar .form-note { display: none; }
   .count-strip.three { grid-template-columns: 1fr; }
   .count-strip.three .count-item { border-right: none; border-bottom: 1px solid var(--line); }
