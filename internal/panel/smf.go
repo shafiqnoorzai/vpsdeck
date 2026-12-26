@@ -144,8 +144,11 @@ func (s *Server) installSMF(ctx context.Context, root, domain, title, adminUser,
 	}
 
 	// Step 3: forum settings and HTTPS board URL.
+	// Deliberately omit db_type here: when db_type is posted, SMF 2.1.8 skips
+	// load_database() and later crashes on a null $db_connection; without it the
+	// installer reloads Settings.php and connects normally.
 	forumForm := url.Values{
-		"db_type": {"mysql"}, "boardurl": {"https://" + domain}, "mbname": {title},
+		"boardurl": {"https://" + domain}, "mbname": {title},
 		"reg_mode": {"0"}, "compress": {"1"}, "dbsession": {"1"}, "stats": {"1"}, "force_ssl": {"1"},
 	}
 	body, err = post(3, forumForm)
