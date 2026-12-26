@@ -326,20 +326,8 @@ func (s *Server) installPHPApp(ctx context.Context, app integrations.AppDefiniti
 	}
 	dbCreated = true
 
-	switch app.ID {
-	case "wordpress":
-		err = s.installWordPress(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	case "phpbb":
-		err = s.installPhpBB(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	case "flarum":
-		err = s.installFlarum(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	default:
-		err = fmt.Errorf("no PHP installer for %s", app.ID)
-	}
-	if err != nil {
-		return rec, nil, err
-	}
-
+	// Bring the site up before running installers that need HTTP (SMF's web
+	// installer runs against the live HTTPS site). Rollback removes it on failure.
 	site, err := s.store.CreateSite(store.Site{
 		Name: title, Domain: domain, Type: "php", RootPath: root, PHPVersion: phpVersion,
 		TLSMode: "auto", Status: "active",
@@ -355,6 +343,22 @@ func (s *Server) installPHPApp(ctx context.Context, app integrations.AppDefiniti
 	}
 	if _, err := s.caddy.Sync(ctx, sites); err != nil {
 		return rec, nil, appError(http.StatusBadRequest, "%s", err.Error())
+	}
+
+	switch app.ID {
+	case "wordpress":
+		err = s.installWordPress(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+	case "phpbb":
+		err = s.installPhpBB(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+	case "flarum":
+		err = s.installFlarum(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+	case "smf":
+		err = s.installSMF(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+	default:
+		err = fmt.Errorf("no PHP installer for %s", app.ID)
+	}
+	if err != nil {
+		return rec, nil, err
 	}
 
 	install := store.AppInstall{

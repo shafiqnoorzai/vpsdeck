@@ -89,6 +89,14 @@ func AppCatalog() []AppDefinition {
 			ArchiveFormat: "tar.gz", ArchiveStrip: 0, DBPrefix: "flarum",
 		},
 		{
+			ID: "smf", Name: "Simple Machines Forum", Glyph: "S", Accent: "#4a7eb5",
+			Tagline:     "Classic, full-featured community forum",
+			Description: "Simple Machines Forum 2.1.8 with boards, permissions, private messages, themes and packages. VPSDeck uses the official v2.1.8 release source, creates a dedicated MariaDB database, writes Settings.php and completes the installer automatically to create your admin account.",
+			Category:    "Forums", Kind: "php", Version: "2.1.8", Runtime: "PHP 8.1+ · MariaDB",
+			Requirements: "PHP 8.1 or newer · MariaDB", AdminPath: "/index.php?action=admin", AdminLabel: "SMF admin",
+			PHPVersionMin: "8.1", SourceURL: "https://github.com/SimpleMachines/SMF/archive/refs/tags/v2.1.8.tar.gz", ArchiveFormat: "tar.gz", ArchiveStrip: 1, DBPrefix: "smf",
+		},
+		{
 			ID: "roundcube", Name: "Roundcube", Glyph: "R", Accent: "#37beff",
 			Tagline:     "Secure, full-featured webmail for your mail server",
 			Description: "The latest Roundcube 1.7 security release with an official container image. IMAP and SMTP are preconfigured for mail.<domain> over TLS, with a persistent SQLite database and uploads up to 25 MB. Log in with your full email address and mailbox password.",
