@@ -44,6 +44,7 @@ const navGroups = [
 
 const app = document.getElementById("app");
 let routeSeq = 0;
+let sidebarCleanup = null;
 
 function currentTheme() {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
@@ -105,6 +106,8 @@ function renderAuth(mode = "login") {
   clearTimers();
   runCleanups();
   closeAllModals();
+  if (sidebarCleanup) { sidebarCleanup(); sidebarCleanup = null; }
+  document.body.classList.remove("sidebar-open");
   document.body.style.overflow = "";
   setDocumentTitle(mode === "setup" ? "Set up" : "Sign in");
   const isSetup = mode === "setup";
@@ -216,15 +219,34 @@ function enterSession(data) {
   route();
 }
 
+const quickLinks = [
+  ["websites", "Websites", "globe"],
+  ["apps", "App store", "grid"],
+  ["files", "Files", "folder"],
+  ["databases", "Databases", "database"],
+  ["email", "Email", "mail"],
+  ["docker", "Docker", "box"],
+  ["backups", "Backups", "archive"],
+  ["server", "Server", "server"],
+];
+
 function sidebarHTML() {
   const u = state.user || {};
   const groups = navGroups.map((g) => `<div class="nav-group"><div class="nav-label">${esc(g.label)}</div>${g.items.map(([key, label, ic]) => `<a class="nav-item" data-nav="${key}" href="#/${key}">${icon(ic)}<span>${esc(label)}</span></a>`).join("")}</div>`).join("");
-  return `<aside class="sidebar" id="sidebar">
-    <a class="brand" href="#/dashboard" aria-label="VPSDeck dashboard">${brandMark(32)}<div class="brand-name">VPS<span>Deck</span></div>${state.version ? `<span class="brand-ver" title="VPSDeck version">v${esc(state.version)}</span>` : ""}</a>
+  const quick = quickLinks.map(([key, label, ic]) => `<a class="side-quick-item" data-nav="${key}" href="#/${key}" title="${esc(label)}">${icon(ic)}<span>${esc(label)}</span></a>`).join("");
+  return `<aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="sidebar-top">
+      <a class="brand" href="#/dashboard" aria-label="VPSDeck dashboard">${brandMark(32)}<div class="brand-name">VPS<span>Deck</span></div>${state.version ? `<span class="brand-ver" title="VPSDeck version">v${esc(state.version)}</span>` : ""}</a>
+      <button type="button" class="sidebar-close" data-sidebar-close aria-label="Close sidebar" title="Close sidebar">${icon("x")}</button>
+    </div>
     <a class="side-server" href="#/server" title="Server details">
       <span class="status-dot ok"></span>
       <span class="side-server-info"><span class="side-server-name" id="side-host">Server</span><span class="side-server-sub" id="side-ip">connecting…</span></span>
     </a>
+    <div class="side-quick">
+      <div class="nav-label">Quick links</div>
+      <div class="side-quick-grid">${quick}</div>
+    </div>
     ${groups}
     <div class="sidebar-foot">
       <div class="side-note">${icon("shield")}<div>Every change is written to the audit log and applied through validated system tools.</div></div>
@@ -245,7 +267,7 @@ function renderShell() {
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="btn btn-icon btn-ghost menu-btn" data-menu aria-label="Open navigation">${icon("menu")}</button>
+          <button type="button" class="btn btn-icon btn-ghost menu-btn" data-menu aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">${icon("menu")}</button>
           <div class="server-crumb"><span class="status-dot ok"></span><b id="topbar-host">Server</b><span class="crumb-ip" id="topbar-ip"></span></div>
         </div>
         <div class="topbar-right">
@@ -256,12 +278,77 @@ function renderShell() {
       <div class="content" id="page"></div>
     </main>
   </div>`;
+  const shell = document.querySelector(".app-shell");
   const sidebar = document.getElementById("sidebar");
   const scrim = document.getElementById("sidebar-scrim");
-  const closeSidebar = () => { sidebar.classList.remove("open"); scrim.classList.remove("show"); };
-  document.querySelector("[data-menu]").addEventListener("click", () => { sidebar.classList.add("open"); scrim.classList.add("show"); });
-  scrim.addEventListener("click", closeSidebar);
-  sidebar.addEventListener("click", (e) => { if (e.target.closest(".nav-item, .brand, .side-server")) closeSidebar(); });
+  const menuBtn = document.querySelector("[data-menu]");
+  const closeBtn = document.querySelector("[data-sidebar-close]");
+  const mobileQuery = window.matchMedia("(max-width: 940px)");
+  const isMobile = () => mobileQuery.matches;
+  const syncMenuButton = (open) => {
+    menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    const label = open ? "Close sidebar" : "Open sidebar";
+    menuBtn.setAttribute("aria-label", label);
+    menuBtn.setAttribute("title", label);
+  };
+  const closeMobileSidebar = () => {
+    sidebar.classList.remove("open");
+    scrim.classList.remove("show");
+    document.body.classList.remove("sidebar-open");
+    syncMenuButton(false);
+  };
+  const openMobileSidebar = () => {
+    sidebar.classList.add("open");
+    scrim.classList.add("show");
+    document.body.classList.add("sidebar-open");
+    syncMenuButton(true);
+    setTimeout(() => closeBtn?.focus(), 120);
+  };
+  // Desktop: the topbar button collapses/expands the sidebar and the choice
+  // is remembered. Mobile: it opens/closes the drawer.
+  if (!isMobile()) {
+    const collapsed = localStorage.getItem("vpsdeck-sidebar-collapsed") === "1";
+    shell.classList.toggle("sidebar-collapsed", collapsed);
+    syncMenuButton(!collapsed);
+  } else {
+    syncMenuButton(sidebar.classList.contains("open"));
+  }
+  menuBtn.addEventListener("click", () => {
+    if (isMobile()) {
+      if (sidebar.classList.contains("open")) closeMobileSidebar(); else openMobileSidebar();
+      return;
+    }
+    const collapsed = shell.classList.toggle("sidebar-collapsed");
+    localStorage.setItem("vpsdeck-sidebar-collapsed", collapsed ? "1" : "0");
+    syncMenuButton(!collapsed);
+  });
+  closeBtn?.addEventListener("click", closeMobileSidebar);
+  scrim.addEventListener("click", closeMobileSidebar);
+  sidebar.addEventListener("click", (e) => {
+    if (e.target.closest(".nav-item, .side-quick-item, .brand, .side-server")) closeMobileSidebar();
+  });
+  const onSidebarKey = (e) => {
+    if (e.key === "Escape" && isMobile() && sidebar.classList.contains("open")) closeMobileSidebar();
+  };
+  const onSidebarResize = () => {
+    if (isMobile()) {
+      shell.classList.remove("sidebar-collapsed");
+      syncMenuButton(sidebar.classList.contains("open"));
+    } else {
+      closeMobileSidebar();
+      const collapsed = localStorage.getItem("vpsdeck-sidebar-collapsed") === "1";
+      shell.classList.toggle("sidebar-collapsed", collapsed);
+      syncMenuButton(!collapsed);
+    }
+  };
+  document.addEventListener("keydown", onSidebarKey);
+  window.addEventListener("resize", onSidebarResize);
+  if (sidebarCleanup) sidebarCleanup();
+  sidebarCleanup = () => {
+    document.removeEventListener("keydown", onSidebarKey);
+    window.removeEventListener("resize", onSidebarResize);
+    document.body.classList.remove("sidebar-open");
+  };
   document.querySelector("[data-logout]").addEventListener("click", handleLogout);
   document.querySelector("[data-theme-toggle]").addEventListener("click", toggleTheme);
   if (state.host) setHostInfo(state.host);
@@ -314,7 +401,7 @@ async function route() {
   clearTimers();
   runCleanups();
   closeAllModals();
-  document.querySelectorAll(".nav-item").forEach((el) => el.classList.toggle("active", el.dataset.nav === key));
+  document.querySelectorAll("[data-nav]").forEach((el) => el.classList.toggle("active", el.dataset.nav === key));
   setDocumentTitle(routes[key].title);
   const pageRoot = document.getElementById("page");
   if (!pageRoot) return;

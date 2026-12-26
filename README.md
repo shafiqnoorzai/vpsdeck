@@ -108,6 +108,8 @@ More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/scre
 - **Automatic backups:** schedule a daily or weekly run at a server-local time, pick any combination of panel state, website files and database dumps, and keep automatic backups for 1–365 days (retention prunes only `Auto` backups; manual backups are kept). A background scheduler checks every 30 seconds, catches up missed slots after downtime, avoids overlapping runs and shows next/last-run status on the Backups page. **Run now** executes the saved backup set immediately.
 - Scheduled backups are labelled `Auto` in the list and audited as `backup.schedule`; backups remain local, so download anything critical off the server.
 
+- **Mobile-friendly sidebar and quick links:** the sidebar now starts with a 2-column Quick links grid (Websites, App store, Files, Databases, Email, Docker, Backups, Server) and has a close button, scrim, Escape-to-close, scroll lock, safe-area padding and auto-close after navigation on phones. The topbar toggle opens/closes the mobile drawer and collapses/expands the sidebar on desktop with the choice saved locally.
+
 ### Control panel updates
 - The dashboard has a **VPSDeck updates** panel that checks the latest GitHub release and shows either "vX is up to date" or an **Update to vY** button, plus a link to the release notes.
 - Clicking update asks for confirmation, downloads the release archive for this CPU architecture (`vpsdeck-linux-amd64.tar.gz` or `arm64`), downloads `checksums.txt` and verifies the SHA-256 checksum before doing anything else.
@@ -149,7 +151,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.9.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.10.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -322,7 +324,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.9.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.10.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -340,7 +342,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.9.0 was built and verified on Debian 13:
+VPSDeck 0.10.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -348,6 +350,13 @@ VPSDeck 0.9.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.10.0
+
+- New **Quick links** grid in the sidebar: Websites, App store, Files, Databases, Email, Docker, Backups and Server tiles with active highlighting.
+- Mobile-friendly navigation drawer: larger touch targets (48 px), close button, scrim, Escape-to-close, body scroll lock, safe-area padding, hidden drawer no longer blocks the toggle during its slide-out animation, and auto-close after navigating.
+- One-click sidebar toggle is now visible on desktop too: collapses/expands the sidebar and remembers the choice in `localStorage`; on mobile it opens/closes the drawer with synced `aria-expanded` and labels.
+- Version 0.10.0.
 
 ### 0.9.0
 
