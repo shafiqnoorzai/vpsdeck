@@ -240,6 +240,13 @@ func (s *Server) routes() {
 	m.Handle("PUT /api/notifications", s.auth(http.HandlerFunc(s.handleUpdateNotifications)))
 	m.Handle("POST /api/notifications/test", s.auth(http.HandlerFunc(s.handleTestNotification)))
 	m.Handle("POST /api/cache/clear", s.auth(http.HandlerFunc(s.handleClearCache)))
+	m.Handle("GET /api/security", s.auth(http.HandlerFunc(s.handleSecurityStatus)))
+	m.Handle("POST /api/security/firewall/allow", s.auth(http.HandlerFunc(s.handleFirewallAllow)))
+	m.Handle("DELETE /api/security/firewall/rule", s.auth(http.HandlerFunc(s.handleFirewallDelete)))
+	m.Handle("POST /api/security/firewall/enable", s.auth(http.HandlerFunc(s.handleFirewallEnable)))
+	m.Handle("POST /api/security/firewall/disable", s.auth(http.HandlerFunc(s.handleFirewallDisable)))
+	m.Handle("POST /api/security/fail2ban/unban", s.auth(http.HandlerFunc(s.handleFail2banUnban)))
+	m.Handle("PUT /api/security/ssh", s.auth(http.HandlerFunc(s.handleSSHHardening)))
 
 	m.HandleFunc("/", s.handleStatic)
 }

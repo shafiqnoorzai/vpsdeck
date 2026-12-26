@@ -158,6 +158,12 @@ flowchart LR
 - The panel mirrors mail domains, mailboxes and aliases in SQLite for display and counts. Operations fail cleanly if the container is not deployed or not running. If the mirror insert fails after DMS succeeded, the DMS change is rolled back.
 - Email DNS checklist: MX (`@ → mail host`, priority 10), SPF (`v=spf1 mx ~all`), DMARC (`v=DMARC1; p=none; rua=mailto:postmaster@<domain>`), DKIM (`mail._domainkey`), and a host A record when the mail hostname sits inside the managed zone. "Add missing records to zone" inserts missing values into the local DNS zone and runs the BIND sync.
 
+### Security center
+
+- `GET /api/security` aggregates `integrations.FirewallStatusInfo` (UFW status + `ufw show added`), `SSHStatusInfo` (`sshd -T`), `Fail2banStatusInfo` (`fail2ban-client status` + per-jail details), and `UpdatesStatusInfo` (unattended-upgrades service, `/var/run/reboot-required`, log tail, `apt-get -s upgrade` counts).
+- Mutations (`POST /api/security/firewall/allow`, `DELETE /api/security/firewall/rule`, `POST .../enable|disable`, `POST /api/security/fail2ban/unban`, `PUT /api/security/ssh`) require auth + CSRF, are rejected in dry-run, validate inputs, and audit to `security.firewall` / `security.fail2ban` / `security.ssh`. UFW enable refuses unless the SSH port has an allow rule. SSH hardening writes `/etc/ssh/sshd_config.d/99-vpsdeck.conf`, runs `sshd -t`, reloads `ssh`, restores the previous file on failure, and refuses password/root-login weakening without root authorized_keys.
+- Tests: `internal/integrations/security_test.go` parses UFW/SSH/fail2ban/apt output and verifies commands/rollback; `internal/panel/security_test.go` verifies status aggregation and dry-run guards.
+
 ### Backups
 
 - Stored under `<data>/backups` (0700), files mode 0600, with metadata in SQLite.

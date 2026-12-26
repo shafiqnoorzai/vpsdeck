@@ -153,7 +153,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.17.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.18.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -326,7 +326,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.17.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.18.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -344,7 +344,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.17.0 was built and verified on Debian 13:
+VPSDeck 0.18.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -352,6 +352,16 @@ VPSDeck 0.17.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.18.0
+
+- New **Security** page (System → Security) with four panels:
+  - **Firewall (UFW):** active/default-policy status, parsed rules from `ufw show added`, add allow rules (port, TCP/UDP, optional IP/CIDR source), delete rules, enable/disable. Enabling is refused unless the effective SSH port has an allow rule. Missing UFW is reported with install hint.
+  - **SSH hardening:** effective `sshd -T` values, root authorized_keys presence, and validated edits written to `/etc/ssh/sshd_config.d/99-vpsdeck.conf` (`PasswordAuthentication`, `PermitRootLogin`, `PubkeyAuthentication yes`). Validates with `sshd -t`, reloads `ssh`, rolls back on failure, and refuses access-reducing changes when root has no authorized keys.
+  - **Fail2ban:** installed/active status, jails with currently/total banned counts, banned IP list and one-click unban.
+  - **Unattended updates:** service status, upgradable and security-update counts (`apt-get -s upgrade`), reboot-required flag and recent unattended-upgrades log.
+- New APIs: `GET /api/security`, `POST /api/security/firewall/allow`, `DELETE /api/security/firewall/rule`, `POST /api/security/firewall/enable|disable`, `POST /api/security/fail2ban/unban`, `PUT /api/security/ssh`. Mutating endpoints are disabled in dry-run and audited (`security.firewall`, `security.ssh`, `security.fail2ban`).
+- Integration tests for UFW/SSH/fail2ban/updates parsing, command construction and rollback; panel dry-run/API tests. Version 0.18.0.
 
 ### 0.17.0
 
