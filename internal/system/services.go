@@ -26,6 +26,7 @@ var managedServices = []struct {
 }{
 	{"docker", "Docker Engine", true},
 	{"caddy", "Caddy web server", true},
+	{"php8.4-fpm", "PHP-FPM 8.4", true},
 	{"named", "BIND DNS server", false},
 	{"mariadb", "MariaDB database", false},
 	{"postgresql", "PostgreSQL database", false},

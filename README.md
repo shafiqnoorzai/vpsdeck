@@ -17,6 +17,7 @@ VPSDeck is for people who run a VPS and want a clean control panel without givin
 - **App store with one-click installers:** WordPress, phpBB, Flarum, **Simple Machines Forum**, **Roundcube webmail**, **Adminer**, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
 - **Built-in panel updates:** the dashboard checks GitHub for a newer VPSDeck release, shows an Update button, verifies the official checksum, replaces the binary atomically and restarts the panel automatically.
 - **Two-factor authentication:** set up TOTP in Settings (Google Authenticator, Bitwarden, 1Password, Aegis, …) with 8 one-time recovery codes; sign-in then requires the password plus a 6-digit code or recovery code.
+- **Alerts & notifications:** email (SMTP) and Telegram alerts for service down/recovery, disk or memory above 85% (configurable), backup failures and new admin logins, with test buttons and a delivery log under System → Notifications.
 - **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
 
@@ -152,7 +153,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.12.1`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.13.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -325,7 +326,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.12.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.13.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -343,7 +344,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.12.1 was built and verified on Debian 13:
+VPSDeck 0.13.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -351,6 +352,14 @@ VPSDeck 0.12.1 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.13.0
+
+- New **Notifications** page (System → Notifications): configure **Email (SMTP)** and **Telegram** channels, enable alerts, pick events, set disk/memory thresholds (default 85%), send test messages, and review the last 60 delivery attempts.
+- Alert monitor runs every 30 seconds and after startup: service down/recovery for installed systemd services (Caddy, PHP-FPM 8.4, Docker, BIND, MariaDB, PostgreSQL, Fail2ban, SSH), disk/memory over threshold with 6-hour repeat and recovery (5-point hysteresis), backup failures from scheduled/manual backup-set runs, and new admin logins (password or 2FA, with IP, method and user agent).
+- Service alerts repeat every 30 minutes while down; recovery notifications clear active states. Deduplicated state stored in `alert_state`; deliveries logged in `notification_log`.
+- SMTP supports STARTTLS (587), implicit TLS (465) and unencrypted local relays; Telegram uses the Bot API with `chat_id`. Secrets are stored on the server and never returned by the API (blank fields keep existing values).
+- New API: `GET|PUT /api/notifications`, `POST /api/notifications/test`; audit entries `notifications.update`, `notifications.test`; unit/httptest and Chromium coverage. Version 0.13.0.
 
 ### 0.12.1
 

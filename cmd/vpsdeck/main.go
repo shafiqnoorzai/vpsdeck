@@ -70,6 +70,7 @@ func runServe() {
 	srv := panel.New(cfg, st, system.LocalRunner{}, metrics)
 	if !cfg.DryRun {
 		srv.StartBackupScheduler(ctx)
+		srv.StartAlertMonitor(ctx)
 	}
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,

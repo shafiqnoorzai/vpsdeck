@@ -337,6 +337,9 @@ func (s *Server) runBackupSet(ctx context.Context, sched store.BackupSchedule, t
 			log.Printf("audit log: %v", err)
 		}
 	}
+	if res.Failed > 0 {
+		s.notifyBackupFailure(trigger, res)
+	}
 	return res, nil
 }
 

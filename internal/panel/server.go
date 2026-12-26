@@ -67,6 +67,13 @@ type Server struct {
 	twofaMu         sync.Mutex
 	twofaChallenges map[string]twoFactorChallenge
 
+	notifyHTTP     *http.Client
+	notifySMTP     func(integrations.SMTPConfig, string, string) error
+	notifyTelegram func(string, string, string, string, *http.Client) error
+	telegramAPIURL string
+	notifyUsage    func() system.UsageInfo
+	notifyServices func(context.Context) []system.Service
+
 	mux    *http.ServeMux
 	static fs.FS
 
@@ -92,7 +99,14 @@ func New(cfg config.Config, st *store.Store, runner system.Runner, metrics *syst
 		updateAPIURL: cfg.UpdateAPIURL,
 		reexec:       reexecSelf,
 		updateDelay:  600 * time.Millisecond,
+
+		notifyHTTP:     &http.Client{Timeout: 20 * time.Second},
+		notifySMTP:     integrations.SendSMTP,
+		notifyTelegram: integrations.SendTelegram,
+		telegramAPIURL: "https://api.telegram.org",
+		notifyUsage:    system.SystemUsage,
 	}
+	s.notifyServices = func(ctx context.Context) []system.Service { return system.Services(ctx, s.runner) }
 	s.caddy = &integrations.Caddy{Bin: cfg.CaddyBin, Caddyfile: cfg.Caddyfile, SitesDir: cfg.CaddySitesDir, DataDir: cfg.DataDir, DryRun: cfg.DryRun, Runner: runner}
 	s.bind = &integrations.BIND{ZoneDir: cfg.ZoneDir, ConfDir: cfg.DNSConfDir, CheckZone: cfg.NamedCheckZone, CheckConf: cfg.NamedCheckConf, DryRun: cfg.DryRun, Runner: runner}
 	s.docker = &integrations.Docker{Bin: cfg.DockerBin, DataDir: cfg.DataDir, DryRun: cfg.DryRun, Runner: runner}
@@ -215,6 +229,10 @@ func (s *Server) routes() {
 	m.Handle("GET /api/backups/schedule", s.auth(http.HandlerFunc(s.handleGetBackupSchedule)))
 	m.Handle("PUT /api/backups/schedule", s.auth(http.HandlerFunc(s.handleUpdateBackupSchedule)))
 	m.Handle("POST /api/backups/schedule/run", s.auth(http.HandlerFunc(s.handleRunBackupScheduleNow)))
+
+	m.Handle("GET /api/notifications", s.auth(http.HandlerFunc(s.handleGetNotifications)))
+	m.Handle("PUT /api/notifications", s.auth(http.HandlerFunc(s.handleUpdateNotifications)))
+	m.Handle("POST /api/notifications/test", s.auth(http.HandlerFunc(s.handleTestNotification)))
 
 	m.HandleFunc("/", s.handleStatic)
 }

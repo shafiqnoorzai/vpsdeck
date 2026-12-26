@@ -16,6 +16,7 @@ import * as databases from "./js/pages/databases.js";
 import * as email from "./js/pages/email.js";
 import * as backups from "./js/pages/backups.js";
 import * as server from "./js/pages/server.js";
+import * as notifications from "./js/pages/notifications.js";
 import * as activity from "./js/pages/activity.js";
 import * as settings from "./js/pages/settings.js";
 
@@ -31,6 +32,7 @@ const routes = {
   databases: { title: "Databases", renderer: databases.render },
   backups: { title: "Backups", renderer: backups.render },
   server: { title: "Server", renderer: server.render },
+  notifications: { title: "Notifications", renderer: notifications.render },
   activity: { title: "Activity", renderer: activity.render },
   settings: { title: "Settings", renderer: settings.render },
 };
@@ -39,7 +41,7 @@ const navGroups = [
   { label: "Overview", items: [["dashboard", "Overview", "dashboard"]] },
   { label: "Hosting", items: [["websites", "Websites", "globe"], ["apps", "App store", "grid"], ["files", "Files", "folder"], ["domains", "Domains", "network"], ["dns", "DNS", "layers"], ["email", "Email", "mail"]] },
   { label: "Infrastructure", items: [["docker", "Docker", "box"], ["databases", "Databases", "database"], ["backups", "Backups", "archive"]] },
-  { label: "System", items: [["server", "Server", "server"], ["activity", "Activity", "activity"], ["settings", "Settings", "sliders"]] },
+  { label: "System", items: [["server", "Server", "server"], ["notifications", "Notifications", "bell"], ["activity", "Activity", "activity"], ["settings", "Settings", "sliders"]] },
 ];
 
 const app = document.getElementById("app");

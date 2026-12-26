@@ -263,6 +263,7 @@ func (s *Server) handleTwoFactorVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.store.AddActivity(store.Activity{Username: user.Username, Action: "auth.login", Target: user.Username, Status: "success", Detail: detail, IP: ip})
 	writeJSON(w, http.StatusOK, authResponse{Authenticated: true, User: &user, CSRF: csrf})
+	s.notifyAdminLogin(r, user, "two-factor authentication")
 }
 
 func (s *Server) handleGetTwoFactor(w http.ResponseWriter, r *http.Request) {

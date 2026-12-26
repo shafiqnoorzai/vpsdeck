@@ -247,6 +247,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	user.LastLoginAt = time.Now().Unix()
 	_ = s.store.AddActivity(store.Activity{UserID: user.ID, Username: user.Username, Action: "auth.login", Target: user.Username, Status: "success", Detail: "Signed in", IP: ip})
 	writeJSON(w, http.StatusOK, authResponse{Authenticated: true, User: &user, CSRF: csrf})
+	s.notifyAdminLogin(r, user, "password")
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
