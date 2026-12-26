@@ -8,6 +8,7 @@ import {
 import * as dashboard from "./js/pages/dashboard.js";
 import * as websites from "./js/pages/websites.js";
 import * as files from "./js/pages/files.js";
+import * as apps from "./js/pages/apps.js";
 import * as domains from "./js/pages/domains.js";
 import * as dns from "./js/pages/dns.js";
 import * as docker from "./js/pages/docker.js";
@@ -22,6 +23,7 @@ const routes = {
   dashboard: { title: "Overview", renderer: dashboard.render },
   websites: { title: "Websites", renderer: websites.render },
   files: { title: "File manager", renderer: files.render },
+  apps: { title: "App store", renderer: apps.render },
   domains: { title: "Domains", renderer: domains.render },
   dns: { title: "DNS", renderer: dns.render },
   email: { title: "Email", renderer: email.render },
@@ -35,7 +37,7 @@ const routes = {
 
 const navGroups = [
   { label: "Overview", items: [["dashboard", "Overview", "dashboard"]] },
-  { label: "Hosting", items: [["websites", "Websites", "globe"], ["files", "Files", "folder"], ["domains", "Domains", "network"], ["dns", "DNS", "layers"], ["email", "Email", "mail"]] },
+  { label: "Hosting", items: [["websites", "Websites", "globe"], ["apps", "App store", "grid"], ["files", "Files", "folder"], ["domains", "Domains", "network"], ["dns", "DNS", "layers"], ["email", "Email", "mail"]] },
   { label: "Infrastructure", items: [["docker", "Docker", "box"], ["databases", "Databases", "database"], ["backups", "Backups", "archive"]] },
   { label: "System", items: [["server", "Server", "server"], ["activity", "Activity", "activity"], ["settings", "Settings", "sliders"]] },
 ];

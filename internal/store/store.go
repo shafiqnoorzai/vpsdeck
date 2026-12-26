@@ -156,6 +156,23 @@ func (s *Store) migrate() error {
 			status TEXT NOT NULL DEFAULT 'ready',
 			created_at INTEGER NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS app_installs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			app_id TEXT NOT NULL,
+			app_name TEXT NOT NULL,
+			domain TEXT NOT NULL UNIQUE COLLATE NOCASE,
+			site_id INTEGER NOT NULL DEFAULT 0,
+			root_path TEXT NOT NULL DEFAULT '',
+			db_name TEXT NOT NULL DEFAULT '',
+			db_user TEXT NOT NULL DEFAULT '',
+			admin_user TEXT NOT NULL DEFAULT '',
+			admin_path TEXT NOT NULL DEFAULT '',
+			stack_slug TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'installed',
+			detail TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`,
 	}
 	for _, stmt := range schema {
 		if _, err := s.db.Exec(stmt); err != nil {

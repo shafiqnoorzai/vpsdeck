@@ -124,3 +124,23 @@ type Backup struct {
 	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
 }
+
+// AppInstall records one one-click app store installation. Passwords are never
+// stored here; they are returned once in the install response.
+type AppInstall struct {
+	ID        int64  `json:"id"`
+	AppID     string `json:"app_id"`
+	AppName   string `json:"app_name"`
+	Domain    string `json:"domain"`
+	SiteID    int64  `json:"site_id"`
+	RootPath  string `json:"root_path"`
+	DBName    string `json:"db_name,omitempty"`
+	DBUser    string `json:"db_user,omitempty"`
+	AdminUser string `json:"admin_user,omitempty"`
+	AdminPath string `json:"admin_path,omitempty"`
+	StackSlug string `json:"stack_slug,omitempty"`
+	Status    string `json:"status"`
+	Detail    string `json:"detail,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}

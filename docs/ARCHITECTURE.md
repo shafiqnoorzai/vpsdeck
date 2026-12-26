@@ -46,9 +46,9 @@ flowchart LR
 | `internal/config` | Environment-driven configuration with Debian/Ubuntu defaults and dry-run path derivation |
 | `internal/store` | SQLite schema, migrations, all persistence queries and models |
 | `internal/system` | `Runner` abstraction (`LocalRunner` uses `exec.CommandContext` without a shell), host facts, `/proc`-based metrics collector, systemd services, security posture |
-| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL, Docker Mailserver and the confined file manager (`files.go`), plus validators |
-| `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups |
-| `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, twelve page modules (including `files.js`), one stylesheet, self-hosted fonts |
+| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL, Docker Mailserver, the confined file manager (`files.go`) and the app catalog/install helpers (`apps.go`), plus validators |
+| `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups, file manager and app-store installers |
+| `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, thirteen page modules (including `files.js` and `apps.js`), one stylesheet, self-hosted fonts |
 | `scripts/install.sh` | Self-contained Debian/Ubuntu installer |
 | `packaging/` | Reference systemd unit and environment file |
 
@@ -75,6 +75,22 @@ flowchart LR
 - TLS modes: `auto` (Caddy/Let's Encrypt), `internal` (`tls internal`), `custom` (`tls <cert> <key>`), `off` (`http://` addresses).
 - Document roots must be inside `VPSDECK_WEB_ROOT` unless `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`. New static/PHP roots get a starter `index.html`.
 - A duplicate domain or overlapping alias returns `409 Conflict`; a newly added site is rolled back if Caddy rejects the generated config.
+
+### App store
+
+- `GET /api/apps` returns the curated catalog (`internal/integrations/apps.go`) plus `app_installs` records and detected PHP-FPM versions. `POST /api/apps/install` validates the request, serializes installs with a mutex, and runs either the PHP or Compose installer with a 10-minute background context so a client disconnect does not leave a half-finished install.
+- **PHP app sequence (WordPress, phpBB, Flarum):**
+  1. Choose the highest installed PHP-FPM version meeting `php_min` (or use the requested one) and require its socket under `VPSDECK_PHP_SOCKET_DIR`.
+  2. Download the official archive over HTTPS into a temp directory (`MaxAppArchiveDownload` 250 MB) and extract it safely: top-level strip, no absolute paths or `..`, no symlinks/hard links/special files, 450 MB/25,000-file caps, permissions normalised to 0644/0755 (`ExtractArchive`).
+  3. Create the site document root under `VPSDECK_WEB_ROOT`, chown the tree to `www-data`, create a dedicated MariaDB database and user with generated credentials (`s.db.CreateDatabase`).
+  4. Write app configuration:
+     - WordPress: `wp-config.php` (DB constants, random salts, `WP_HOME`/`WP_SITEURL`), then run `wp_install()` in a one-off PHP CLI script.
+     - phpBB: official `install/phpbbcli.php install <config.yml> -n` with `mysqli`, HTTPS server vars and the admin/board settings; remove `install/` afterwards.
+     - Flarum: official `flarum` CLI with a JSON config (`driver: mariadb`, base URL, admin, forum title); the prebuilt archive already contains `vendor/`, so no Composer is needed.
+     PHP CLI runs as `www-data` with `cmd.Dir` set to the site root and `SysProcAttr.Credential` when the panel runs as root (`runPHPAs`).
+  5. Create the PHP website record, sync Caddy (validation + rollback), save the `app_installs` row, and return one-time credentials. Any failure drops the database, deletes the site (and syncs Caddy), and removes the document root.
+- **Compose app sequence (Uptime Kuma, Vaultwarden, Gitea, n8n):** pick a free loopback port, generate a slug `<app>-<4 random chars>`, render a single-service Compose YAML (`BuildAppCompose`) with a named `data` volume and loopback port binding, write secrets to a `0600` `.env` (for `VAULTWARDEN_ADMIN_TOKEN`), and deploy through `Docker.DeployCompose` (which validates with `docker compose config -q` and rolls back on failure). Then create a proxy website pointing at `127.0.0.1:<port>`, sync Caddy, save the install record, and return the app URL plus generated credentials. Rollback brings the stack down and removes the stack directory, site and record.
+- Archive extraction, download limits, password generation, app config templates, Compose YAML generation and PHP selection are unit-tested in `internal/integrations/apps_test.go`; panel tests cover catalog/validation, Compose deployment, env files and download-failure cleanup.
 
 ### File manager
 
@@ -150,6 +166,7 @@ erDiagram
 - `sites` (domains and aliases unique across sites, enforced in validation)
 - `mail_domains`, `mailboxes`, `aliases` (mirror of Docker Mailserver state)
 - `backups`
+- `app_installs` (app id/name, domain, site id, root/database identifiers, admin user/path, stack slug, status/detail, timestamps; never passwords)
 
 Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mode, foreign keys, and a 5-second busy timeout. A single connection is used to keep write transactions simple.
 
@@ -163,8 +180,8 @@ Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mod
 
 ## Testing strategy
 
-- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, Mailserver command/DKIM/quota flows, and file-manager confinement/atomic writes/upload conflicts/symlink rejection (`files_test.go`).
+- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, Mailserver command/DKIM/quota flows, file-manager confinement/atomic writes/upload conflicts/symlink rejection (`files_test.go`), and app-store catalog, secure archive extraction, download limits, config/Compose templates and password generation (`apps_test.go`).
 - `internal/store`: CRUD, uniqueness, cascades, session expiry cleanup.
-- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s; plus a dedicated file-manager API flow (`files_test.go`) covering write/read/download, mkdir, rename, upload conflicts/overwrite, recursive delete, symlink confinement and audit entries.
+- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s; plus dedicated flows for the file manager (`files_test.go`) and the app store (`apps_test.go`: catalog/validation, Compose deploy, secret env wiring, download-failure cleanup).
 - `internal/system`: `/proc` parsing, collector ring/run loop, service validation, error formatting.
 - During development the UI was exercised in headless Chromium with a Puppeteer script covering every page, CRUD flows, modals, SQL console, mail/DNS actions, backups, theme switching and a 390×844 mobile viewport. Demo data used local shims for Docker Mailserver and database clients; real host Docker was used read-only for container listing/inspect/logs.

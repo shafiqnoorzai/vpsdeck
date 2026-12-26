@@ -21,7 +21,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 
 ## Feature matrix
 
-| Capability | Common in panels | VPSDeck 0.2.1 |
+| Capability | Common in panels | VPSDeck 0.3.0 |
 | --- | --- | --- |
 | Static, PHP and reverse-proxy websites | Yes | Yes — Caddy blocks with validation and rollback |
 | Automatic HTTPS / custom certificates | Yes | Yes — Let's Encrypt via Caddy, internal, custom files, or HTTP only |
@@ -29,7 +29,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | DNS records and zone export | Yes | Yes — A, AAAA, CNAME, MX, TXT, NS, SRV, CAA; BIND zone render, check, reload, export |
 | Domain renewal tracking | Sometimes | Yes — registrar, expiry, nameservers, notes; expiring-soon indicators |
 | Local DNS publishing | Yes (Hestia/Virtualmin) | Yes — BIND 9 with `named-checkzone` validation and atomically restored failures |
-| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.2.1 — zone export and copy-ready records provided instead |
+| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.3.0 — zone export and copy-ready records provided instead |
 | Docker containers (run, start/stop, logs, inspect) | Yes | Yes — with CPU/memory stats and masked secret env vars |
 | Docker Compose stacks | Yes (Coolify/1Panel) | Yes — managed stacks with validated deploy, edit/redeploy, restart, down and remove |
 | Images, volumes, networks | Yes | Yes — list, pull/create, remove |
@@ -45,9 +45,9 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | Web terminal | Yes | Not yet |
 | Multi-user / reseller roles | Yes | Single administrator account + audit log |
 | Monitoring | Yes | Live CPU/memory/disk gauges, 30-minute history, service status |
-| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.2.1) |
-| Cron / scheduled tasks | Yes | Not in 0.2.1 |
-| One-click app catalogue | Yes | Compose editor + examples; curated catalogue is roadmap |
+| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.3.0) |
+| Cron / scheduled tasks | Yes | Not in 0.3.0 |
+| One-click app catalogue | Yes | Yes — 7 curated apps: WordPress, phpBB, Flarum (native PHP installs), Uptime Kuma, Vaultwarden, Gitea, n8n (managed Compose stacks); more via the Compose editor |
 
 ## Product decisions
 
@@ -56,3 +56,4 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 - **SQLite mirrors only panel metadata.** Mailboxes, aliases and DKIM values are mirrored for display because Docker Mailserver is authoritative; passwords are never stored. DNS records, domains, website settings, users, sessions and audit history live in SQLite.
 - **Safe by construction.** Argument arrays instead of shell strings, strict identifier/hostname/port validation, CSRF tokens, HTTP-only session cookies, bcrypt(11), CSP and clickjacking headers, secret env masking in the inspect drawer, typed confirmation for destructive actions.
 - **File manager without a filesystem backdoor.** 0.2.0 adds file management scoped to `VPSDECK_WEB_ROOT` and static/PHP site roots. Relative paths are parsed strictly (no `..`, absolute paths, NUL or control characters), every parent component is checked with `Lstat` so symlinks are never followed, and writes are atomic with mode/owner preservation. This covers the file-management need without exposing `/etc` or the rest of the host.
+- **One-click installs that finish the job.** 0.3.0's App store pairs official PHP archives with each app's own unattended installer (`wp_install`, `phpbbcli.php install`, `php flarum install`) and generates a dedicated MariaDB database/user plus admin credentials. Container apps use the same validated Compose deployment and Caddy HTTPS proxy as manual stacks. Archives are extracted with strict path/symlink/size checks, application admin passwords are shown once and never stored, and failed installs roll back the site, database, files and stack they created.

@@ -30,6 +30,7 @@ const ICONS = {
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="2.2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   file: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
   folderPlus: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 11v6M9 14h6"/>',
@@ -444,6 +445,7 @@ const ACTION_LABELS = {
   "file.mkdir": "Created folder",
   "file.rename": "Renamed file",
   "file.delete": "Deleted file",
+  "app.install": "Installed app",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",
@@ -466,6 +468,7 @@ export function actionIcon(action) {
   if (action.startsWith("email.")) return "mail";
   if (action.startsWith("backup.")) return "archive";
   if (action.startsWith("file.")) return "folder";
+  if (action.startsWith("app.")) return "grid";
   if (action.startsWith("service.")) return "wrench";
   return "activity";
 }

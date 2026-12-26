@@ -1,6 +1,6 @@
 # VPSDeck
 
-**A modern server control panel for Debian and Ubuntu.** Websites, file manager, Docker, email, DNS, domains, databases and backups in one focused, single-binary panel.
+**A modern server control panel for Debian and Ubuntu.** App store, websites, file manager, Docker, email, DNS, domains, databases and backups in one focused, single-binary panel.
 
 [![CI](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/shafiqnoorzai/vpsdeck/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/shafiqnoorzai/vpsdeck)](https://github.com/shafiqnoorzai/vpsdeck/releases)
@@ -14,22 +14,25 @@ VPSDeck is for people who run a VPS and want a clean control panel without givin
 - **Single 11 MB binary** with the full frontend, fonts and SQLite embedded. No Node.js, no external CDN, no separate database server.
 - **Real integrations, not mock-ups:** Caddy, BIND 9, Docker + Compose, MariaDB/MySQL, PostgreSQL and Docker Mailserver.
 - **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
+- **App store with one-click installers:** WordPress, phpBB, Flarum, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
 - **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
 
 ## A look inside
 
-| Overview | File manager |
+| Overview | App store |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![File manager](docs/screenshots/files.png) |
-| **Docker** | **Databases** |
-| ![Docker](docs/screenshots/docker.png) | ![Databases](docs/screenshots/databases.png) |
-| **Email** | **Websites** |
-| ![Email](docs/screenshots/email.png) | ![Websites](docs/screenshots/websites.png) |
-| **DNS** | **Domains** |
-| ![DNS](docs/screenshots/dns.png) | ![Domains](docs/screenshots/domains.png) |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![App store](docs/screenshots/apps.png) |
+| **File manager** | **Docker** |
+| ![File manager](docs/screenshots/files.png) | ![Docker](docs/screenshots/docker.png) |
+| **Databases** | **Email** |
+| ![Databases](docs/screenshots/databases.png) | ![Email](docs/screenshots/email.png) |
+| **Websites** | **DNS** |
+| ![Websites](docs/screenshots/websites.png) | ![DNS](docs/screenshots/dns.png) |
+| **Domains** | **Backups** |
+| ![Domains](docs/screenshots/domains.png) | ![Backups](docs/screenshots/backups.png) |
 
-More screenshots: [backups](docs/screenshots/backups.png), [server](docs/screenshots/server.png), [SQL console](docs/screenshots/sql-console.png), [dark dashboard](docs/screenshots/dashboard-dark.png), [mobile](docs/screenshots/mobile.png), [login](docs/screenshots/login.png).
+More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/screenshots/sql-console.png), [dark dashboard](docs/screenshots/dashboard-dark.png), [mobile](docs/screenshots/mobile.png), [login](docs/screenshots/login.png).
 
 > UI screenshots use demo data in dry-run mode; the container list on the Docker page comes from a real Docker host.
 
@@ -52,6 +55,14 @@ More screenshots: [backups](docs/screenshots/backups.png), [server](docs/screens
 - New and edited files keep their permissions and owner; new files inherit their parent folder's owner so PHP-FPM/Caddy can keep working normally. Writes are atomic (temp file + rename).
 - Access is confined to the listed roots. Absolute paths, `..`, backslashes, NUL/control characters and symlinks in any parent component are rejected; deleting a symlink only removes the link, never its target.
 - **Files** buttons in the Websites table jump straight to that site's document root. Every write, upload, rename, mkdir and delete is recorded in the activity log.
+
+### App store
+- A curated catalog with one-click installs for **WordPress**, **phpBB**, **Flarum**, **Uptime Kuma**, **Vaultwarden**, **Gitea** and **n8n**.
+- **PHP apps** (WordPress, phpBB, Flarum): VPSDeck downloads the official archive, verifies and safely extracts it, creates a dedicated MariaDB database and user with generated credentials, writes the app config and runs the app's own installer as `www-data` to create the tables and admin account. No manual browser setup step.
+- **Docker apps** (Uptime Kuma, Vaultwarden, Gitea, n8n): deploy as managed VPSDeck Compose stacks with persistent volumes, bound to a free loopback port and published at `https://<domain>` through Caddy. Secrets such as Vaultwarden's admin token live in the stack's `0600` `.env`, never in the compose file.
+- The install dialog checks live PHP-FPM sockets, only offers compatible versions (Flarum requires PHP 8.3+), accepts an optional admin password (blank generates a strong 20-character one) and validates domains/usernames/emails before doing any work.
+- After installation, a one-time credentials dialog shows the admin URL, username, generated password and database details with copy buttons; passwords are never written to the panel database. The installed-apps table links straight to the app admin, its files (PHP) or the Docker page (Compose).
+- Archive handling rejects path traversal, symlinks/hard links, special files and oversized archives; failed installs roll back the domain, site, database and files they created. Every install is recorded in the activity log.
 
 ### Docker & Compose
 - Containers with live CPU/memory usage, state, ports and Compose project labels.
@@ -123,7 +134,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.2.1`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.3.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -181,6 +192,7 @@ The panel runs as root by design: Docker, systemd, Caddy/BIND reloads and local 
 | Area | Tool used | What VPSDeck manages |
 | --- | --- | --- |
 | Websites | **Caddy** | `site-<id>.caddy` snippets in `/etc/caddy/vpsdeck`, validation via `caddy validate`, reload via `systemctl reload caddy`; rollback restores previous snippets; document roots are managed through the Files page |
+| App store | **Official archives + PHP CLI**, **Docker Compose** | PHP apps download official packages, create databases via `mysql`, run the app installers as `www-data` and sync Caddy; Compose apps deploy managed stacks under `/var/lib/vpsdeck/stacks/<slug>/` with loopback ports and Caddy HTTPS proxy sites |
 | File manager | **Go `os` stdlib** | Confined to `VPSDECK_WEB_ROOT` and static/PHP site roots; symlink and traversal safe, atomic writes, owner/mode preservation, 64 MB uploads, 1 MB text edits |
 | DNS | **BIND 9** | `db.<domain>` files in `/var/lib/bind/vpsdeck`, aggregate `/etc/bind/vpsdeck/zones.conf`, checks with `named-checkzone` and `named-checkconf`, reloads `named`; rollback restores files |
 | Docker | **Docker CLI + Compose v2** | Containers, images, volumes, networks; managed stacks in `/var/lib/vpsdeck/stacks/<name>/docker-compose.yml` as project `vpsdeck-<name>` |
@@ -266,6 +278,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | System | `GET /api/health`, `GET /api/dashboard`, `GET /api/server`, `POST /api/server/services/{name}/{action}`, `GET /api/settings`, `GET /api/activity` |
 | Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply`, `GET /api/php` |
 | Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `DELETE /api/files` |
+| App store | `GET /api/apps`, `POST /api/apps/install` |
 | Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
 | Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
 | Databases | `GET|POST /api/databases`, `DELETE /api/databases/{engine}/{name}`, `POST /api/databases/{engine}/{name}/backup`, `POST …/users/{user}/password`, `DELETE …/users/{user}`, `POST /api/databases/query` |
@@ -285,14 +298,14 @@ make run        # dry-run on http://127.0.0.1:18080, data under /tmp/vpsdeck-dev
 
 - **Backend:** Go 1.24+, `modernc.org/sqlite` (pure Go), `golang.org/x/crypto/bcrypt`. No CGO needed for release builds.
 - **Frontend:** vanilla ES modules and CSS in `web/static`, embedded with `go:embed`. Edit files, rebuild, reload. No npm or bundler. Fonts are self-hosted WOFF2 (Bricolage Grotesque, DM Sans, IBM Plex Mono).
-- **Tests:** unit and integration tests across `integrations`, `panel`, `store` and `system`, including an `httptest` end-to-end flow, file-manager confinement/upload/editor tests, and fake-runner tests for config rollback, Docker argv, SQL quoting and Mailserver commands.
-- During development the full UI was driven in headless Chromium (Puppeteer) across all pages, modals, CRUD flows, file-manager uploads/edits/conflicts/deletes, SQL console, email DNS/DKIM flows, backups, dark theme and a 390×844 mobile viewport. Local shims were used for Docker Mailserver and database clients; host Docker was exercised read-only.
+- **Tests:** unit and integration tests across `integrations`, `panel`, `store` and `system`, including an `httptest` end-to-end flow, app-store catalog/PHP detection/Compose deploy tests, archive-extraction safety tests, file-manager confinement/upload/editor tests, and fake-runner tests for config rollback, Docker argv, SQL quoting and Mailserver commands.
+- During development the full UI was driven in headless Chromium (Puppeteer) across all pages, modals, CRUD flows, app-store install flows, file-manager uploads/edits/conflicts/deletes, SQL console, email DNS/DKIM flows, backups, dark theme and a 390×844 mobile viewport. Local shims were used for Docker Mailserver and database clients; host Docker was exercised read-only.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sync algorithms, and [docs/FEATURES.md](docs/FEATURES.md) for the research-backed feature matrix.
 
 ## Limitations & roadmap
 
-VPSDeck 0.2.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.3.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -300,8 +313,9 @@ VPSDeck 0.2.1 is a complete single-admin panel, not a hosting billing platform. 
 - Backups are local with manual restore; scheduling and S3/SFTP targets are future work.
 - Mail data/account state lives in Docker Mailserver; changes made outside VPSDeck are not imported back.
 - Restoring a panel snapshot or website archive is documented/manual.
+- The app store ships seven curated apps; every installer creates a fresh database and document root (in-place migration of existing apps is not supported). The Docker apps (Uptime Kuma, Vaultwarden, Gitea, n8n) may ask you to create their first admin account in the browser on first visit.
 
-Planned next steps: two-factor authentication, scheduled off-server backups, Cloudflare DNS, firewall/fail2ban rule management, app catalogue (WordPress, Roundcube, Gitea, Uptime Kuma…), and a restore workflow.
+Planned next steps: two-factor authentication, scheduled off-server backups, Cloudflare DNS, firewall/fail2ban rule management, more app-catalog entries, and a restore workflow.
 
 ## Research & prior art
 
@@ -309,7 +323,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.2.1 was built and verified on Debian 13:
+VPSDeck 0.3.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -318,9 +332,17 @@ VPSDeck 0.2.1 was built and verified on Debian 13:
 
 ## Changelog
 
+### 0.3.0
+
+- New **App store** page under Hosting with one-click installers for WordPress, phpBB, Flarum, Uptime Kuma, Vaultwarden, Gitea and n8n.
+- PHP installers: official archive download with safe extraction (strip root, reject symlinks/traversal/special files, 250 MB download / 450 MB unpack caps), automatic MariaDB database and user, generated credentials, app configuration, unattended install via the app's own CLI (`wp_install`, `phpbbcli.php install`, `php flarum install`) and Caddy HTTPS site creation.
+- Docker installers: managed Compose stacks with persistent volumes, loopback-only ports, Caddy reverse-proxy HTTPS sites, and secrets stored in `0600` stack `.env` files.
+- New API: `GET /api/apps`, `POST /api/apps/install`; new `app_installs` table; install modal with live PHP-FPM compatibility checks; installed-apps table; one-time credentials dialog; audit log entries (`app.install`).
+- Version 0.3.0.
+
 ### 0.2.1
 
-- **PHP-FPM setup:** the installer now installs and starts `php-fpm`, `php-cli` and common extensions (mysql, curl, mbstring, xml, zip, gd, intl, bcmath, sqlite3), with `VPSDECK_SKIP_PHP=1` to opt out.
+- **PHP-FPM setup:** the installer installs and starts `php-fpm`, `php-cli` and common extensions (mysql, curl, mbstring, xml, zip, gd, intl, bcmath, sqlite3), with `VPSDECK_SKIP_PHP=1` to opt out.
 - **No more silent 502s:** `GET /api/php` reports which PHP-FPM sockets are running; the website dialog marks uninstalled versions and rejects missing ones with an `apt install` hint. Server-side validation refuses to save a PHP site when its FPM socket is absent, and the default version follows the highest installed pool (PHP 8.4 on Debian 13).
 - Version 0.2.1.
 

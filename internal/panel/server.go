@@ -44,6 +44,9 @@ type Server struct {
 	mail   *integrations.Mail
 	files  *integrations.FileManager
 
+	appHTTP *http.Client
+	appMu   sync.Mutex
+
 	mux    *http.ServeMux
 	static fs.FS
 
@@ -64,6 +67,7 @@ func New(cfg config.Config, st *store.Store, runner system.Runner, metrics *syst
 		started: time.Now(),
 		static:  web.Static(),
 		limiter: newRateLimiter(8, 5*time.Minute),
+		appHTTP: &http.Client{Timeout: 8 * time.Minute},
 	}
 	s.caddy = &integrations.Caddy{Bin: cfg.CaddyBin, Caddyfile: cfg.Caddyfile, SitesDir: cfg.CaddySitesDir, DataDir: cfg.DataDir, DryRun: cfg.DryRun, Runner: runner}
 	s.bind = &integrations.BIND{ZoneDir: cfg.ZoneDir, ConfDir: cfg.DNSConfDir, CheckZone: cfg.NamedCheckZone, CheckConf: cfg.NamedCheckConf, DryRun: cfg.DryRun, Runner: runner}
@@ -101,6 +105,9 @@ func (s *Server) routes() {
 	m.Handle("GET /api/sites/{id}/config", s.auth(http.HandlerFunc(s.handleSiteConfig)))
 	m.Handle("POST /api/sites/apply", s.auth(http.HandlerFunc(s.handleApplySites)))
 	m.Handle("GET /api/php", s.auth(http.HandlerFunc(s.handlePHPInfo)))
+
+	m.Handle("GET /api/apps", s.auth(http.HandlerFunc(s.handleApps)))
+	m.Handle("POST /api/apps/install", s.auth(http.HandlerFunc(s.handleInstallApp)))
 
 	m.Handle("GET /api/domains", s.auth(http.HandlerFunc(s.handleListDomains)))
 	m.Handle("POST /api/domains", s.auth(http.HandlerFunc(s.handleCreateDomain)))
