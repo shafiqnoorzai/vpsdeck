@@ -473,7 +473,9 @@ func DownloadAppArchive(ctx context.Context, client *http.Client, url, dest stri
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("User-Agent", "VPSDeck app-installer")
+	// Some official download servers (phpBB) reject browser-like user agents
+	// from datacenter IPs but allow standard CLI agents.
+	req.Header.Set("User-Agent", "curl/8.14.1")
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("download failed: %w", err)

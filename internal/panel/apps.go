@@ -444,7 +444,8 @@ func (s *Server) installFlarum(ctx context.Context, root, domain, title, adminUs
 		return err
 	}
 	configPath := filepath.Join(root, "config.php")
-	out, err := runPHPAs(ctx, root, phpVersion, uid, gid, filepath.Join(root, "flarum"), "install", "--file="+cfgPath, "--config="+configPath, "-n")
+	// Flarum joins --config with the install base directory, so pass a relative name.
+	out, err := runPHPAs(ctx, root, phpVersion, uid, gid, filepath.Join(root, "flarum"), "install", "--file="+cfgPath, "--config=config.php", "-n")
 	if err != nil {
 		return appError(http.StatusUnprocessableEntity, "Flarum installer failed: %s", summarizeCommandError(out, err))
 	}
@@ -687,11 +688,10 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 }
 
 func summarizeCommandError(out []byte, err error) string {
-	msg := strings.TrimSpace(string(out))
-	if len(msg) > 600 {
-		msg = msg[len(msg)-600:]
+	msg := strings.Join(strings.Fields(string(out)), " ")
+	if len(msg) > 800 {
+		msg = msg[:360] + " … " + msg[len(msg)-420:]
 	}
-	msg = strings.Join(strings.Fields(msg), " ")
 	if msg == "" {
 		return err.Error()
 	}
