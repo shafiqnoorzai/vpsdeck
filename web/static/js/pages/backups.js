@@ -43,6 +43,7 @@ function tableHTML() {
         <td><span class="mono">${esc(fmtBytes(b.size))}</span></td>
         <td><span class="muted nowrap">${esc(fmtDateTime(b.created_at))}</span></td>
         <td><div class="row-actions">
+          ${b.kind !== "panel" && b.status === "ready" ? `<button type="button" class="btn btn-sm" data-restore-backup="${b.id}" title="Restore this backup">${icon("refresh")}Restore</button>` : ""}
           <button type="button" class="btn btn-sm" data-download-backup="${b.id}">${icon("download")}Download</button>
           <button type="button" class="btn btn-sm btn-icon btn-ghost" data-delete-backup="${b.id}" title="Delete backup" aria-label="Delete backup ${esc(b.filename)}" style="color:var(--red)">${icon("trash")}</button>
         </div></td>
@@ -269,6 +270,29 @@ async function openBackupModal() {
   });
 }
 
+async function restoreBackup(b, btn) {
+  const meta = KIND_META[b.kind] || { label: b.kind };
+  const what = b.kind === "site"
+    ? `the website files for <strong>${esc(b.target)}</strong>`
+    : `the <strong>${esc(b.target)}</strong> database`;
+  const ok = await confirmDialog({
+    title: `Restore ${meta.label.toLowerCase()} backup?`,
+    message: `Restore ${what} from <code>${esc(b.filename)}</code>? Current data will be replaced. VPSDeck creates an automatic safety backup first so you can go back if needed.`,
+    confirmText: "Restore backup",
+    danger: true,
+  });
+  if (!ok) return;
+  setBusy(btn, true, "Restoring…");
+  try {
+    const res = await api(`/backups/${b.id}/restore`, { method: "POST", body: { confirm: true } });
+    toast(res.message || "Backup restored.", "success");
+    await reload();
+  } catch (e) {
+    setBusy(btn, false);
+    toast(e.message || "Restore failed.", "error");
+  }
+}
+
 async function downloadBackup(b, btn) {
   setBusy(btn, true, "");
   try {
@@ -320,6 +344,7 @@ export async function render(view, query) {
     if (btn.matches("[data-run-schedule]")) { await runScheduleNow(btn); return; }
     const find = (id) => (data.items || []).find((b) => String(b.id) === String(id));
     if (btn.matches("[data-download-backup]")) { const b = find(btn.dataset.downloadBackup); if (b) await downloadBackup(b, btn); return; }
+    if (btn.matches("[data-restore-backup]")) { const b = find(btn.dataset.restoreBackup); if (b) await restoreBackup(b, btn); return; }
     if (btn.matches("[data-delete-backup]")) { const b = find(btn.dataset.deleteBackup); if (b) await deleteBackup(b); return; }
   });
   if (query.new && !openedNew) {

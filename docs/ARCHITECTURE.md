@@ -164,7 +164,8 @@ flowchart LR
 - `panel`: consistent SQLite snapshot via `VACUUM INTO`, tarred with a `metadata.json`.
 - `site`: `tar.gz` of a static/PHP document root; regular files and directories only (symlinks and special files skipped).
 - `database`: SQL dump from the Databases page.
-- Downloads stream the file with `Content-Disposition: attachment`. Restore is intentionally manual.
+- Downloads stream the file with `Content-Disposition: attachment`.
+- **Restore (0.16.0):** `POST /api/backups/{id}/restore` with `{confirm:true}`. Site restores create a safety backup, extract the archive to a temp directory beside the root (safe `ExtractArchive`), chown/chmod to the root, then rename the current root aside and swap the restored tree in. Database restores create a safety dump then run the SQL via `mysql`/`psql` stdin through the configured runner (PostgreSQL resets `public` first). Panel snapshot restore remains manual while VPSDeck is stopped.
 - **Scheduled automatic backups:** a single `backup_schedule` row stores enabled/frequency (daily or weekly)/weekday/hour/minute/keep_days/scope flags and last-run state. `StartBackupScheduler(ctx)` runs `runBackupSchedulerTick` every 30 seconds (and once at startup to catch up missed slots); due checks compare `last_run_at` with `mostRecentBackupOccurrence`, so enabling a schedule anchors `last_run_at` to now and waits for the next slot. `runBackupSet` is protected by `backupRunMu` (`ErrBackupBusy` on overlap), creates `Auto` panel/site/database backups for the selected scopes, prunes auto backups older than `keep_days` (manual backups untouched), records status/detail and writes an activity entry. `POST /api/backups/schedule/run` invokes the same set with `trigger=manual`. The UI computes next/last run from the schedule view (`GET /api/backups/schedule`) and exposes Configure/Run now controls.
 
 ## Data model

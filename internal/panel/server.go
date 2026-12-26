@@ -230,6 +230,7 @@ func (s *Server) routes() {
 	m.Handle("GET /api/backups/schedule", s.auth(http.HandlerFunc(s.handleGetBackupSchedule)))
 	m.Handle("PUT /api/backups/schedule", s.auth(http.HandlerFunc(s.handleUpdateBackupSchedule)))
 	m.Handle("POST /api/backups/schedule/run", s.auth(http.HandlerFunc(s.handleRunBackupScheduleNow)))
+	m.Handle("POST /api/backups/{id}/restore", s.auth(http.HandlerFunc(s.handleRestoreBackup)))
 
 	m.Handle("GET /api/notifications", s.auth(http.HandlerFunc(s.handleGetNotifications)))
 	m.Handle("PUT /api/notifications", s.auth(http.HandlerFunc(s.handleUpdateNotifications)))

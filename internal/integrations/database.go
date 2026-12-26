@@ -520,6 +520,72 @@ func (d *Database) Query(ctx context.Context, engine, database, sql string) (Que
 	}
 }
 
+// RestoreDatabase imports a SQL dump into an existing database. MySQL/MariaDB
+// dumps include DROP TABLE IF EXISTS; PostgreSQL restores reset the public
+// schema first so a plain pg_dump can be replayed.
+func (d *Database) RestoreDatabase(ctx context.Context, engine, database, path string) error {
+	if !IsValidIdentifier(database) {
+		return fmt.Errorf("invalid database name")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("backup file is not a regular file")
+	}
+	if info.Size() > 2<<30 {
+		return fmt.Errorf("backup file is too large to restore from the panel")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := system.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	switch engine {
+	case "mysql":
+		bin := d.mysqlBinary()
+		if bin == "" {
+			return fmt.Errorf("mysql client not found")
+		}
+		args, env := d.mysqlArgs("--database=" + database)
+		out, stderr, err := d.Runner.Run(cctx, string(data), env, bin, args...)
+		if err != nil {
+			_ = out
+			return fmt.Errorf("%s", system.CommandError(bin, stderr, err))
+		}
+	case "postgres":
+		if _, err := d.Runner.LookPath(d.PSQLBin); err != nil {
+			return fmt.Errorf("psql client not found")
+		}
+		args := d.psqlArgs("-d", database)
+		env := []string{}
+		if d.PGPass != "" {
+			env = append(env, "PGPASSWORD="+d.PGPass)
+		}
+		script := "DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n" + string(data)
+		osUser := strings.TrimSpace(d.PGOSUser)
+		if osUser != "" && osUser != "none" {
+			if _, err := d.Runner.LookPath("runuser"); err == nil {
+				ruArgs := append([]string{"-u", osUser, "--", d.PSQLBin}, args...)
+				_, stderr, err := d.Runner.Run(cctx, script, env, "runuser", ruArgs...)
+				if err != nil {
+					return fmt.Errorf("%s", system.CommandError("psql", stderr, err))
+				}
+				return nil
+			}
+		}
+		_, stderr, err := d.Runner.Run(cctx, script, env, d.PSQLBin, args...)
+		if err != nil {
+			return fmt.Errorf("%s", system.CommandError(d.PSQLBin, stderr, err))
+		}
+	default:
+		return fmt.Errorf("unsupported database engine %q", engine)
+	}
+	return nil
+}
+
 // DumpDatabase writes a consistent SQL dump to path and returns its size.
 func (d *Database) DumpDatabase(ctx context.Context, engine, database, path string) (int64, error) {
 	if !IsValidIdentifier(database) {
