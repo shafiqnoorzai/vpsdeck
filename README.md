@@ -16,6 +16,7 @@ VPSDeck is for people who run a VPS and want a clean control panel without givin
 - **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
 - **App store with one-click installers:** WordPress, phpBB, Flarum, **Simple Machines Forum**, **Roundcube webmail**, **Adminer**, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
 - **Built-in panel updates:** the dashboard checks GitHub for a newer VPSDeck release, shows an Update button, verifies the official checksum, replaces the binary atomically and restarts the panel automatically.
+- **Two-factor authentication:** set up TOTP in Settings (Google Authenticator, Bitwarden, 1Password, Aegis, …) with 8 one-time recovery codes; sign-in then requires the password plus a 6-digit code or recovery code.
 - **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
 
@@ -151,7 +152,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.11.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.12.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -324,7 +325,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.11.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.12.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -342,7 +343,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.11.0 was built and verified on Debian 13:
+VPSDeck 0.12.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -350,6 +351,14 @@ VPSDeck 0.11.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.12.0
+
+- **Two-factor authentication (TOTP):** Settings gains a Two-factor authentication panel. Set up 2FA by adding the generated secret/`otpauth://` URI to any TOTP app, confirm a 6-digit code, and receive 8 one-time recovery codes (shown once, stored only as SHA-256 hashes).
+- Password login for a 2FA-enabled account now returns a short-lived, single-use challenge (5 minutes, 5 attempts) instead of a session. The login screen switches to a two-step verification form accepting a TOTP code (RFC 6238 SHA-1, 6 digits, 30s, ±1 period skew) or a recovery code; each recovery code works once.
+- Disabling 2FA requires the current password plus a valid TOTP or recovery code. Enable/disable events are audited as `auth.2fa`.
+- New endpoints: `POST /api/auth/2fa` (verify login challenge), `GET /api/auth/2fa`, `POST /api/auth/2fa/setup`, `/enable`, `/disable`. Additive migrations add `users.totp_secret`, `totp_enabled`, `recovery_codes`.
+- Unit tests cover RFC 6238 vectors, recovery-code consumption, full enable/login/recovery/disable API flow; Chromium test covers Settings setup, TOTP login, recovery-code login, reuse rejection and disable. Version 0.12.0.
 
 ### 0.11.0
 

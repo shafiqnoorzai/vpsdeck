@@ -200,6 +200,15 @@ func (s *Store) migrate() error {
 	if err := s.ensureColumn("backups", "auto", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("migrate backups.auto: %w", err)
 	}
+	for _, col := range [][2]string{
+		{"totp_secret", "TEXT NOT NULL DEFAULT ''"},
+		{"totp_enabled", "INTEGER NOT NULL DEFAULT 0"},
+		{"recovery_codes", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := s.ensureColumn("users", col[0], col[1]); err != nil {
+			return fmt.Errorf("migrate users.%s: %w", col[0], err)
+		}
+	}
 	return nil
 }
 
@@ -251,16 +260,18 @@ func (s *Store) CreateUser(username, email, name, hash string) (User, error) {
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.CreatedAt, &u.LastLoginAt)
+	var totpEnabled int
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.CreatedAt, &u.LastLoginAt, &u.TOTPSecret, &totpEnabled, &u.RecoveryCodes)
+	u.TOTPEnabled = totpEnabled != 0
 	return u, err
 }
 
 func (s *Store) UserByUsername(username string) (User, error) {
-	return scanUser(s.db.QueryRow(`SELECT id,username,email,name,password_hash,role,created_at,last_login_at FROM users WHERE username = ? COLLATE NOCASE`, username))
+	return scanUser(s.db.QueryRow(`SELECT id,username,email,name,password_hash,role,created_at,last_login_at,totp_secret,totp_enabled,recovery_codes FROM users WHERE username = ? COLLATE NOCASE`, username))
 }
 
 func (s *Store) UserByID(id int64) (User, error) {
-	return scanUser(s.db.QueryRow(`SELECT id,username,email,name,password_hash,role,created_at,last_login_at FROM users WHERE id = ?`, id))
+	return scanUser(s.db.QueryRow(`SELECT id,username,email,name,password_hash,role,created_at,last_login_at,totp_secret,totp_enabled,recovery_codes FROM users WHERE id = ?`, id))
 }
 
 func (s *Store) TouchLogin(id int64) error {
@@ -288,11 +299,14 @@ func (s *Store) CreateSession(sess Session) error {
 
 func (s *Store) SessionByHash(hash string) (Session, error) {
 	var sess Session
+	var totpEnabled int
 	err := s.db.QueryRow(`SELECT s.token_hash,s.user_id,s.csrf_token,s.ip,s.user_agent,s.created_at,s.expires_at,
-		u.id,u.username,u.email,u.name,u.password_hash,u.role,u.created_at,u.last_login_at
+		u.id,u.username,u.email,u.name,u.password_hash,u.role,u.created_at,u.last_login_at,u.totp_secret,u.totp_enabled,u.recovery_codes
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, hash).
 		Scan(&sess.TokenHash, &sess.UserID, &sess.CSRFToken, &sess.IP, &sess.UserAgent, &sess.CreatedAt, &sess.ExpiresAt,
-			&sess.User.ID, &sess.User.Username, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.CreatedAt, &sess.User.LastLoginAt)
+			&sess.User.ID, &sess.User.Username, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.CreatedAt, &sess.User.LastLoginAt,
+			&sess.User.TOTPSecret, &totpEnabled, &sess.User.RecoveryCodes)
+	sess.User.TOTPEnabled = totpEnabled != 0
 	return sess, err
 }
 

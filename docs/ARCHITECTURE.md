@@ -104,6 +104,12 @@ flowchart LR
 - If replacement or re-exec fails, the error is returned/logged; the old process keeps running and the next restart picks up the new binary. Self-update is rejected in dry-run mode and when the binary directory is not writable.
 - Tests cover version comparison, release lookup/filtering, checksum mismatch, non-ELF rejection, atomic replacement, failure paths, dry-run rejection and the re-exec callback.
 
+### Authentication
+
+- Users are stored in SQLite with bcrypt password hashes; sessions store only SHA-256 token hashes with HttpOnly cookies (12 h, or 7 days with “remember me”), per-session CSRF tokens, login rate limiting, and audit logging.
+- TOTP two-factor authentication (`internal/panel/twofa.go`): `users.totp_secret`, `totp_enabled`, `recovery_codes` (SHA-256 hashes). Setup/verify use RFC 6238 SHA-1 6-digit codes with ±1 period skew. Login with 2FA enabled returns a single-use 5-minute challenge stored hashed in `Server.twofaChallenges`; `POST /api/auth/2fa` verifies TOTP or consumes one recovery code, then starts the session. Challenge attempts are capped at 5 and IP-rate-limited; enable/disable endpoints require an authenticated session + CSRF, and disable requires the current password plus a valid code.
+- Tests: `twofa_test.go` covers RFC 6238 vectors, recovery code consumption, full setup → login challenge → TOTP/recovery verification → reuse rejection → disable flow; Chromium verifies the Settings modal, login form and recovery code display.
+
 ### File manager
 
 - Allowed roots are built on every request from `VPSDECK_WEB_ROOT` (location id `base`) plus each static/PHP site's document root (`site-<id>`). Proxy sites are skipped; roots outside the web root are only included when `VPSDECK_ALLOW_EXTERNAL_ROOTS=1`.

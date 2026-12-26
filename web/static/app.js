@@ -199,6 +199,11 @@ function renderAuth(mode = "login") {
       setBusy(submit, true, "Signing in…");
       try {
         const data = await api("/auth/login", { method: "POST", body: payload, noRedirect: true });
+        if (data.two_factor_required) {
+          setBusy(submit, false);
+          renderTwoFactor(data.challenge, payload.remember);
+          return;
+        }
         enterSession(data);
       } catch (err) {
         setBusy(submit, false);
@@ -206,6 +211,60 @@ function renderAuth(mode = "login") {
       }
     }
   });
+}
+
+function renderTwoFactor(challenge, remember) {
+  clearTimers();
+  runCleanups();
+  closeAllModals();
+  if (sidebarCleanup) { sidebarCleanup(); sidebarCleanup = null; }
+  document.body.classList.remove("sidebar-open");
+  document.body.style.overflow = "";
+  setDocumentTitle("Two-factor verification");
+  app.innerHTML = `<div class="auth">
+    ${authBrandHTML()}
+    <section class="auth-form-side">
+      <button type="button" class="theme-btn auth-theme" data-auth-theme aria-label="Toggle colour theme">${icon(currentTheme() === "dark" ? "sun" : "moon")}</button>
+      <div class="auth-card">
+        <div class="eyebrow">Two-factor authentication</div>
+        <h2>Verify it's you</h2>
+        <p class="auth-lead">Enter the 6-digit code from your authenticator app, or use one of your recovery codes.</p>
+        <form class="auth-form" id="twofa-form" novalidate>
+          <div class="form-error" id="twofa-error" role="alert"></div>
+          <div class="field">
+            <label for="af-code">Authentication code</label>
+            <input class="input mono" id="af-code" name="code" inputmode="text" autocomplete="one-time-code" placeholder="123456 or XXXXX-XXXXX" autofocus spellcheck="false" autocapitalize="characters" maxlength="32">
+            <div class="hint">Standard TOTP (6 digits, 30 seconds). Recovery codes are single-use.</div>
+          </div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit" id="twofa-submit">${icon("shield")}Verify and sign in</button>
+        </form>
+        <div class="auth-alt"><a href="#" id="twofa-back">Back to sign in</a></div>
+      </div>
+    </section>
+  </div>`;
+  const form = document.getElementById("twofa-form");
+  const errEl = document.getElementById("twofa-error");
+  const submit = document.getElementById("twofa-submit");
+  const codeInput = document.getElementById("af-code");
+  app.querySelector(".auth-theme").addEventListener("click", toggleTheme);
+  document.getElementById("twofa-back").addEventListener("click", (e) => { e.preventDefault(); renderAuth("login"); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideFormError(errEl);
+    const code = codeInput.value.trim();
+    if (!code) return showFormError(errEl, "Enter your authentication code.");
+    setBusy(submit, true, "Verifying…");
+    try {
+      const data = await api("/auth/2fa", { method: "POST", body: { challenge, code, remember }, noRedirect: true });
+      enterSession(data);
+    } catch (err) {
+      setBusy(submit, false);
+      showFormError(errEl, err.message);
+      codeInput.focus();
+      codeInput.select();
+    }
+  });
+  setTimeout(() => codeInput.focus(), 60);
 }
 
 function enterSession(data) {

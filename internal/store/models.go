@@ -2,14 +2,17 @@ package store
 
 // User is a panel administrator.
 type User struct {
-	ID           int64  `json:"id"`
-	Username     string `json:"username"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	PasswordHash string `json:"-"`
-	Role         string `json:"role"`
-	CreatedAt    int64  `json:"created_at"`
-	LastLoginAt  int64  `json:"last_login_at"`
+	ID            int64  `json:"id"`
+	Username      string `json:"username"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	PasswordHash  string `json:"-"`
+	Role          string `json:"role"`
+	CreatedAt     int64  `json:"created_at"`
+	LastLoginAt   int64  `json:"last_login_at"`
+	TOTPSecret    string `json:"-"`
+	TOTPEnabled   bool   `json:"two_factor_enabled"`
+	RecoveryCodes string `json:"-"`
 }
 
 // Session is an authenticated browser session. Only the token hash is stored.

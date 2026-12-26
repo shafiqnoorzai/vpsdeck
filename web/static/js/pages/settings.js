@@ -1,6 +1,6 @@
 import { api, state } from "../runtime.js";
 import {
-  icon, esc, toast, setBusy, showFormError, hideFormError, bindCopyButtons, initials,
+  icon, esc, toast, setBusy, showFormError, hideFormError, bindCopyButtons, initials, openModal, showCredentials,
 } from "../ui.js";
 
 const ENV_SNIPPET = `# /etc/vpsdeck/vpsdeck.env
@@ -31,7 +31,7 @@ function kvRows(s) {
 }
 
 export async function render(view) {
-  const s = await api("/settings");
+  const [s, tfa] = await Promise.all([api("/settings"), api("/auth/2fa")]);
   const u = state.user || {};
   const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
   view.innerHTML = `
@@ -69,6 +69,16 @@ export async function render(view) {
               </div>
               <div class="form-actions" style="margin-top:16px"><button type="submit" class="btn btn-primary" id="password-save">Update password</button></div>
             </form>
+          </div>
+        </section>
+
+        <section class="panel" id="twofa-panel">
+          <div class="panel-head"><div class="panel-title-row"><div class="panel-title">Two-factor authentication</div><div class="panel-sub">Protect sign-in with a TOTP authenticator app and one-time recovery codes</div></div><span class="badge ${tfa.enabled ? "badge-green" : "badge-amber"}">${tfa.enabled ? "Enabled" : "Disabled"}</span></div>
+          <div class="panel-body">
+            <p class="form-note" style="line-height:1.55">${tfa.enabled ? `Two-factor authentication is active for <strong>${esc(u.username || "your account")}</strong>. You will need a 6-digit code from your authenticator app (or a recovery code) each time you sign in.${tfa.recovery_codes_remaining ? ` Recovery codes remaining: <strong>${tfa.recovery_codes_remaining}</strong>.` : " No recovery codes remain — consider disabling and re-enrolling to get new codes."}` : "Add a 6-digit TOTP code from Google Authenticator, Bitwarden, 1Password, Aegis or any compatible app. Recovery codes let you sign in if you lose your device."}</p>
+            <div class="row wrap" style="margin-top:12px;gap:8px">
+              ${tfa.enabled ? `<button type="button" class="btn btn-sm" data-2fa-disable>${icon("shield")}Disable 2FA</button>` : `<button type="button" class="btn btn-sm btn-primary" data-2fa-setup>${icon("lock")}Set up 2FA</button>`}
+            </div>
           </div>
         </section>
 
@@ -158,6 +168,101 @@ export async function render(view) {
       showFormError(pwErr, err.message);
     } finally {
       setBusy(pwSave, false);
+    }
+  });
+
+  // Two-factor authentication
+  view.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.matches("[data-2fa-setup]")) await open2FASetup(view);
+    if (btn.matches("[data-2fa-disable]")) await open2FADisable(view);
+  });
+}
+
+async function open2FASetup(view) {
+  let setup;
+  try {
+    setup = await api("/auth/2fa/setup", { method: "POST", body: {} });
+  } catch (err) {
+    toast(err.message || "Could not start two-factor setup.", "error");
+    return;
+  }
+  const body = `<div class="form-error" id="tfa-error" role="alert"></div>
+    <p class="form-note" style="line-height:1.55">1. Add this account to your authenticator app. Choose <strong>Enter a setup key</strong> in the app and use the secret below (time-based, 6 digits, 30 seconds).</p>
+    <div class="creds-box" style="margin:10px 0">
+      <div class="cred-row"><span>Account</span><code>${esc(setup.issuer)}:${esc(setup.account)}</code></div>
+      <div class="cred-row"><span>Secret</span><code>${esc(setup.secret)}</code><button type="button" class="btn btn-sm" data-copy="${esc(setup.secret)}">${icon("copy")}Copy</button></div>
+    </div>
+    <details style="margin-bottom:12px"><summary class="form-note" style="cursor:pointer">Show otpauth:// URI</summary><code style="display:block;word-break:break-all;font-size:11px;margin-top:6px">${esc(setup.otpauth_uri)}</code></details>
+    <div class="field"><label for="tfa-setup-code">2. Enter the 6-digit code shown in the app</label><input class="input mono" id="tfa-setup-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" spellcheck="false"></div>`;
+  const m = openModal({
+    title: "Set up two-factor authentication",
+    sub: "Add VPSDeck to your authenticator app, then confirm a code",
+    body,
+    footer: `<button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-primary" id="tfa-enable">${icon("shield")}Enable 2FA</button>`,
+  });
+  bindCopyButtons(m.bodyEl);
+  const err = m.bodyEl.querySelector("#tfa-error");
+  const codeInput = m.bodyEl.querySelector("#tfa-setup-code");
+  const save = m.footerEl.querySelector("#tfa-enable");
+  m.footerEl.querySelector("[data-cancel]").addEventListener("click", m.close);
+  setTimeout(() => codeInput.focus(), 60);
+  save.addEventListener("click", async () => {
+    hideFormError(err);
+    const code = codeInput.value.replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(code)) { showFormError(err, "Enter the 6-digit code from your authenticator app."); codeInput.focus(); return; }
+    setBusy(save, true, "Verifying…");
+    try {
+      const res = await api("/auth/2fa/enable", { method: "POST", body: { code } });
+      m.close();
+      if (state.user) state.user.two_factor_enabled = true;
+      await render(view);
+      showCredentials({
+        title: "Two-factor authentication enabled",
+        sub: "Save these recovery codes somewhere safe. Each code works once if you lose access to your authenticator app.",
+        rows: (res.recovery_codes || []).map((c, i) => ({ label: `Recovery code ${i + 1}`, value: c })),
+        note: "You will be asked for a 6-digit authenticator code (or one recovery code) each time you sign in.",
+      });
+    } catch (e) {
+      setBusy(save, false);
+      showFormError(err, e.message || "Could not enable two-factor authentication.");
+    }
+  });
+}
+
+async function open2FADisable(view) {
+  const body = `<div class="form-error" id="tfa-disable-error" role="alert"></div>
+    <p class="form-note" style="line-height:1.55;margin-bottom:12px">Confirm your current password and a valid 6-digit authenticator code (or a recovery code) to turn off two-factor authentication.</p>
+    <div class="form-grid">
+      <div class="field"><label for="tfa-disable-pw">Current password</label><input class="input" id="tfa-disable-pw" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="tfa-disable-code">Authentication or recovery code</label><input class="input mono" id="tfa-disable-code" inputmode="text" autocomplete="one-time-code" placeholder="123456 or XXXXX-XXXXX" spellcheck="false"></div>
+    </div>`;
+  const m = openModal({
+    title: "Disable two-factor authentication",
+    sub: "Your account will only require a password to sign in",
+    body,
+    footer: `<button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-danger" id="tfa-disable-save">${icon("shield")}Disable 2FA</button>`,
+  });
+  const err = m.bodyEl.querySelector("#tfa-disable-error");
+  const pwInput = m.bodyEl.querySelector("#tfa-disable-pw");
+  const codeInput = m.bodyEl.querySelector("#tfa-disable-code");
+  const save = m.footerEl.querySelector("#tfa-disable-save");
+  m.footerEl.querySelector("[data-cancel]").addEventListener("click", m.close);
+  save.addEventListener("click", async () => {
+    hideFormError(err);
+    if (!pwInput.value) { showFormError(err, "Enter your current password."); pwInput.focus(); return; }
+    if (!codeInput.value.trim()) { showFormError(err, "Enter a 6-digit code or recovery code."); codeInput.focus(); return; }
+    setBusy(save, true, "Disabling…");
+    try {
+      const res = await api("/auth/2fa/disable", { method: "POST", body: { password: pwInput.value, code: codeInput.value.trim() } });
+      m.close();
+      if (state.user) state.user.two_factor_enabled = false;
+      toast(res.message || "Two-factor authentication disabled.");
+      await render(view);
+    } catch (e) {
+      setBusy(save, false);
+      showFormError(err, e.message || "Could not disable two-factor authentication.");
     }
   });
 }

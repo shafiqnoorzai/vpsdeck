@@ -64,6 +64,9 @@ type Server struct {
 	backupBusy  atomic.Bool
 	clock       func() time.Time
 
+	twofaMu         sync.Mutex
+	twofaChallenges map[string]twoFactorChallenge
+
 	mux    *http.ServeMux
 	static fs.FS
 
@@ -111,6 +114,11 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	m.Handle("GET /api/auth/me", s.auth(http.HandlerFunc(s.handleMe)))
 	m.Handle("POST /api/auth/password", s.auth(http.HandlerFunc(s.handleChangePassword)))
+	m.Handle("POST /api/auth/2fa", http.HandlerFunc(s.handleTwoFactorVerify))
+	m.Handle("GET /api/auth/2fa", s.auth(http.HandlerFunc(s.handleGetTwoFactor)))
+	m.Handle("POST /api/auth/2fa/setup", s.auth(http.HandlerFunc(s.handleSetupTwoFactor)))
+	m.Handle("POST /api/auth/2fa/enable", s.auth(http.HandlerFunc(s.handleEnableTwoFactor)))
+	m.Handle("POST /api/auth/2fa/disable", s.auth(http.HandlerFunc(s.handleDisableTwoFactor)))
 	m.Handle("PUT /api/auth/profile", s.auth(http.HandlerFunc(s.handleProfile)))
 
 	m.Handle("GET /api/dashboard", s.auth(http.HandlerFunc(s.handleDashboard)))

@@ -448,6 +448,7 @@ const ACTION_LABELS = {
   "app.install": "Installed app",
   "update.apply": "Updated VPSDeck",
   "backup.schedule": "Automatic backup",
+  "auth.2fa": "Two-factor authentication",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",
