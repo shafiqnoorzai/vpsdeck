@@ -28,28 +28,29 @@ const (
 
 // AppDefinition describes one one-click installable application.
 type AppDefinition struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Tagline       string `json:"tagline"`
-	Description   string `json:"description"`
-	Category      string `json:"category"`
-	Kind          string `json:"kind"` // php or compose
-	Version       string `json:"version"`
-	Runtime       string `json:"runtime"`
-	Requirements  string `json:"requirements,omitempty"`
-	AdminPath     string `json:"admin_path"`
-	AdminLabel    string `json:"admin_label"`
-	SetupHint     string `json:"setup_hint,omitempty"`
-	Glyph         string `json:"glyph"`
-	Accent        string `json:"accent"`
-	PHPVersionMin string `json:"php_min,omitempty"`
-	SourceURL     string `json:"-"`
-	ArchiveFormat string `json:"-"`
-	ArchiveStrip  int    `json:"-"`
-	DBPrefix      string `json:"-"`
-	ContainerPort int    `json:"-"`
-	VolumePath    string `json:"-"`
-	Image         string `json:"image,omitempty"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Tagline       string   `json:"tagline"`
+	Description   string   `json:"description"`
+	Category      string   `json:"category"`
+	Kind          string   `json:"kind"` // php or compose
+	Version       string   `json:"version"`
+	Runtime       string   `json:"runtime"`
+	Requirements  string   `json:"requirements,omitempty"`
+	AdminPath     string   `json:"admin_path"`
+	AdminLabel    string   `json:"admin_label"`
+	SetupHint     string   `json:"setup_hint,omitempty"`
+	Glyph         string   `json:"glyph"`
+	Accent        string   `json:"accent"`
+	PHPVersionMin string   `json:"php_min,omitempty"`
+	SourceURL     string   `json:"-"`
+	ArchiveFormat string   `json:"-"`
+	ArchiveStrip  int      `json:"-"`
+	DBPrefix      string   `json:"-"`
+	ContainerPort int      `json:"-"`
+	VolumePath    string   `json:"-"`
+	VolumePaths   []string `json:"-"`
+	Image         string   `json:"image,omitempty"`
 }
 
 // AppCredential is a one-time secret or connection value shown after install.
@@ -86,6 +87,15 @@ func AppCatalog() []AppDefinition {
 			PHPVersionMin: "8.3",
 			SourceURL:     "https://github.com/flarum/installation-packages/releases/download/v2.1.0/flarum-v2.1.0-no-public-dir-php{php}.tar.gz",
 			ArchiveFormat: "tar.gz", ArchiveStrip: 0, DBPrefix: "flarum",
+		},
+		{
+			ID: "roundcube", Name: "Roundcube", Glyph: "R", Accent: "#37beff",
+			Tagline:     "Secure, full-featured webmail for your mail server",
+			Description: "The latest Roundcube 1.7 security release with an official container image. IMAP and SMTP are preconfigured for mail.<domain> over TLS, with a persistent SQLite database and uploads up to 25 MB. Log in with your full email address and mailbox password.",
+			Category:    "Email", Kind: "compose", Version: "1.7.7+", Runtime: "Docker · roundcube/roundcubemail:latest",
+			AdminPath: "/", AdminLabel: "Open webmail", SetupHint: "Log in with your full email address (for example hello@example.com) and your mailbox password.",
+			Image: "roundcube/roundcubemail:latest", ContainerPort: 80, VolumePath: "/var/roundcube/db",
+			VolumePaths: []string{"/var/roundcube/db", "/var/roundcube/config"},
 		},
 		{
 			ID: "uptime-kuma", Name: "Uptime Kuma", Glyph: "U", Accent: "#5cdd8b",
@@ -618,8 +628,12 @@ func FlarumInstallJSON(domain, forumTitle, adminUser, adminPass, adminEmail, dbN
 // BuildAppCompose creates the Compose YAML, secret .env values and one-time
 // credentials for a container-based app. secret is a generated random token.
 func BuildAppCompose(app AppDefinition, slug, domain, adminEmail, secret string) (yamlText string, envFile map[string]string, creds []AppCredential, err error) {
-	if app.Kind != "compose" || app.Image == "" || app.ContainerPort <= 0 || app.VolumePath == "" {
+	if app.Kind != "compose" || app.Image == "" || app.ContainerPort <= 0 || (app.VolumePath == "" && len(app.VolumePaths) == 0) {
 		return "", nil, nil, fmt.Errorf("app %s is not a compose app", app.ID)
+	}
+	volumePaths := app.VolumePaths
+	if len(volumePaths) == 0 {
+		volumePaths = []string{app.VolumePath}
 	}
 	env := map[string]string{}
 	envFile = map[string]string{}
@@ -651,6 +665,24 @@ func BuildAppCompose(app AppDefinition, slug, domain, adminEmail, secret string)
 		env["N8N_SECURE_COOKIE"] = "true"
 		env["GENERIC_TIMEZONE"] = "UTC"
 		env["TZ"] = "UTC"
+	case "roundcube":
+		// Derive the mail hostname from the webmail domain:
+		// webmail.forum.af -> mail.forum.af, forum.af -> mail.forum.af.
+		baseDomain := domain
+		if strings.Count(domain, ".") >= 2 {
+			if i := strings.Index(domain, "."); i > 0 {
+				baseDomain = domain[i+1:]
+			}
+		}
+		mailHost := "mail." + baseDomain
+		env["ROUNDCUBEMAIL_DEFAULT_HOST"] = "ssl://" + mailHost
+		env["ROUNDCUBEMAIL_DEFAULT_PORT"] = "993"
+		env["ROUNDCUBEMAIL_SMTP_SERVER"] = "tls://" + mailHost
+		env["ROUNDCUBEMAIL_SMTP_PORT"] = "587"
+		env["ROUNDCUBEMAIL_DB_TYPE"] = "sqlite"
+		env["ROUNDCUBEMAIL_SKIN"] = "elastic"
+		env["ROUNDCUBEMAIL_PLUGINS"] = "archive,zipdownload"
+		env["ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE"] = "25M"
 	default:
 		return "", nil, nil, fmt.Errorf("no compose template for app %s", app.ID)
 	}
@@ -673,9 +705,19 @@ func BuildAppCompose(app AppDefinition, slug, domain, adminEmail, secret string)
 		}
 	}
 	b.WriteString("    volumes:\n")
-	fmt.Fprintf(&b, "      - %s\n", yamlQuote("data:"+app.VolumePath))
+	volumeNames := make([]string, len(volumePaths))
+	for i, p := range volumePaths {
+		name := "data"
+		if i > 0 {
+			name = "data" + strconv.Itoa(i+1)
+		}
+		volumeNames[i] = name
+		fmt.Fprintf(&b, "      - %s\n", yamlQuote(name+":"+p))
+	}
 	b.WriteString("volumes:\n")
-	b.WriteString("  data:\n")
+	for _, name := range volumeNames {
+		fmt.Fprintf(&b, "  %s:\n", name)
+	}
 	return b.String(), envFile, creds, nil
 }
 

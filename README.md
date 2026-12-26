@@ -14,7 +14,7 @@ VPSDeck is for people who run a VPS and want a clean control panel without givin
 - **Single 11 MB binary** with the full frontend, fonts and SQLite embedded. No Node.js, no external CDN, no separate database server.
 - **Real integrations, not mock-ups:** Caddy, BIND 9, Docker + Compose, MariaDB/MySQL, PostgreSQL and Docker Mailserver.
 - **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
-- **App store with one-click installers:** WordPress, phpBB, Flarum, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
+- **App store with one-click installers:** WordPress, phpBB, Flarum, **Roundcube webmail**, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
 - **Built-in panel updates:** the dashboard checks GitHub for a newer VPSDeck release, shows an Update button, verifies the official checksum, replaces the binary atomically and restarts the panel automatically.
 - **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
@@ -63,9 +63,9 @@ More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/scre
 - **Extract archives online:** `.zip`, `.tar.gz` and `.tgz` files get an Extract action that unpacks them into a new folder named after the archive (safe extraction in a temp dir, atomic rename, conflict if the folder exists, no leftover partial files on failure).
 
 ### App store
-- A curated catalog with one-click installs for **WordPress**, **phpBB**, **Flarum**, **Uptime Kuma**, **Vaultwarden**, **Gitea** and **n8n**.
+- A curated catalog with one-click installs for **WordPress**, **phpBB**, **Flarum**, **Roundcube**, **Uptime Kuma**, **Vaultwarden**, **Gitea** and **n8n**.
 - **PHP apps** (WordPress, phpBB, Flarum): VPSDeck downloads the official archive, verifies and safely extracts it, creates a dedicated MariaDB database and user with generated credentials, writes the app config and runs the app's own installer as `www-data` to create the tables and admin account. No manual browser setup step.
-- **Docker apps** (Uptime Kuma, Vaultwarden, Gitea, n8n): deploy as managed VPSDeck Compose stacks with persistent volumes, bound to a free loopback port and published at `https://<domain>` through Caddy. Secrets such as Vaultwarden's admin token live in the stack's `0600` `.env`, never in the compose file.
+- **Docker apps** (Roundcube, Uptime Kuma, Vaultwarden, Gitea, n8n): deploy as managed VPSDeck Compose stacks with persistent volumes, bound to a free loopback port and published at `https://<domain>` through Caddy. Secrets such as Vaultwarden's admin token live in the stack's `0600` `.env`, never in the compose file. Roundcube runs the latest 1.7 security release with persistent SQLite and config volumes; its IMAP (`ssl://mail.<domain>:993`) and SMTP (`tls://mail.<domain>:587`) settings are derived from the install domain (e.g. `webmail.forum.af` → `mail.forum.af`).
 - The install dialog checks live PHP-FPM sockets, only offers compatible versions (Flarum requires PHP 8.3+), accepts an optional admin password (blank generates a strong 20-character one) and validates domains/usernames/emails before doing any work.
 - After installation, a one-time credentials dialog shows the admin URL, username, generated password and database details with copy buttons; passwords are never written to the panel database. The installed-apps table links straight to the app admin, its files (PHP) or the Docker page (Compose).
 - Archive handling rejects path traversal, symlinks/hard links, special files and oversized archives; failed installs roll back the domain, site, database and files they created. Every install is recorded in the activity log.
@@ -149,7 +149,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.6.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.7.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -322,7 +322,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.6.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.7.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -330,7 +330,7 @@ VPSDeck 0.6.0 is a complete single-admin panel, not a hosting billing platform. 
 - Backups are local with manual restore; scheduling and S3/SFTP targets are future work.
 - Mail data/account state lives in Docker Mailserver; changes made outside VPSDeck are not imported back.
 - Restoring a panel snapshot or website archive is documented/manual.
-- The app store ships seven curated apps; every installer creates a fresh database and document root (in-place migration of existing apps is not supported). The Docker apps (Uptime Kuma, Vaultwarden, Gitea, n8n) may ask you to create their first admin account in the browser on first visit.
+- The app store ships eight curated apps; every installer creates a fresh database and document root (in-place migration of existing apps is not supported). Roundcube logs in with your existing mailbox credentials; the other Docker apps (Uptime Kuma, Vaultwarden, Gitea, n8n) may ask you to create their first admin account in the browser on first visit.
 
 Planned next steps: two-factor authentication, scheduled **off-server** backup uploads (local scheduling and retention are in 0.6.0), Cloudflare DNS, firewall/fail2ban rule management, more app-catalog entries, and a restore workflow.
 
@@ -340,7 +340,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.6.0 was built and verified on Debian 13:
+VPSDeck 0.7.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -348,6 +348,13 @@ VPSDeck 0.6.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.7.0
+
+- New App Store entry: **Roundcube webmail** (latest 1.7 security release, official `roundcube/roundcubemail` Docker image) under a new **Email** category.
+- Compose app templates now support multiple persistent volumes; Roundcube persists both its SQLite database (`/var/roundcube/db`) and generated config (`/var/roundcube/config`).
+- Roundcube preconfigures IMAP (`ssl://mail.<domain>` port 993) and SMTP (`tls://mail.<domain>` port 587) from the install domain, sets the Elastic skin, archive/zipdownload plugins and 25 MB uploads. Users log in with their full mailbox address and password.
+- Unit tests for Roundcube metadata, volume layout and mail-host derivation; version 0.7.0.
 
 ### 0.6.0
 

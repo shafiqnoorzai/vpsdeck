@@ -21,7 +21,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 
 ## Feature matrix
 
-| Capability | Common in panels | VPSDeck 0.6.0 |
+| Capability | Common in panels | VPSDeck 0.7.0 |
 | --- | --- | --- |
 | Static, PHP and reverse-proxy websites | Yes | Yes — Caddy blocks with validation and rollback |
 | Automatic HTTPS / custom certificates | Yes | Yes — Let's Encrypt via Caddy, internal, custom files, or HTTP only |
@@ -29,7 +29,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | DNS records and zone export | Yes | Yes — A, AAAA, CNAME, MX, TXT, NS, SRV, CAA; BIND zone render, check, reload, export |
 | Domain renewal tracking | Sometimes | Yes — registrar, expiry, nameservers, notes; expiring-soon indicators |
 | Local DNS publishing | Yes (Hestia/Virtualmin) | Yes — BIND 9 with `named-checkzone` validation and atomically restored failures |
-| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.6.0 — zone export and copy-ready records provided instead |
+| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.7.0 — zone export and copy-ready records provided instead |
 | Docker containers (run, start/stop, logs, inspect) | Yes | Yes — with CPU/memory stats and masked secret env vars |
 | Docker Compose stacks | Yes (Coolify/1Panel) | Yes — managed stacks with validated deploy, edit/redeploy, restart, down and remove |
 | Images, volumes, networks | Yes | Yes — list, pull/create, remove |
@@ -38,16 +38,16 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | Database SQL console | Sometimes | Yes — 1,000-row cap, 20 s timeout, read/write statements audited |
 | Mail domains, mailboxes, quotas, aliases | Yes | Yes — Docker Mailserver `setup` CLI integration |
 | DKIM / SPF / DMARC / MX helpers | Yes | Yes — per-domain DNS checklist, copy buttons, Rspamd DKIM generation, add-to-zone |
-| Webmail | Yes (Roundcube) | Not bundled — any IMAP/SMTP client works; Roundcube can be deployed as a Compose stack |
+| Webmail | Yes (Roundcube) | Yes — one-click Roundcube 1.7 (latest security release) with persistent SQLite/config, preconfigured IMAP/SMTP over TLS; log in with your mailbox credentials |
 | Backups | Yes (local + remote) | Local archives and dumps with download, scheduled automatic backups (daily/weekly, scopes, 1–365 day retention, run now); off-server upload and restore are roadmap |
 | Firewall / brute-force UI | Yes | Read-only posture checks; service control via systemd; UFW/fail2ban automation is roadmap |
 | File manager | Yes | Yes — browse website roots, upload (64 MB multipart, 2 GB resumable chunked uploads, folder upload, clipboard paste, queue with progress/retry/cancel), upload from URL (256 MB, SSRF-protected), one-click archive extraction, edit text in the browser, folders, rename, download, recursive delete; path/symlink confined |
 | Web terminal | Yes | Not yet |
 | Multi-user / reseller roles | Yes | Single administrator account + audit log |
 | Monitoring | Yes | Live CPU/memory/disk gauges, 30-minute history, service status |
-| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.6.0) |
-| Cron / scheduled tasks | Yes | Not in 0.6.0 |
-| One-click app catalogue | Yes | Yes — 7 curated apps: WordPress, phpBB, Flarum (native PHP installs), Uptime Kuma, Vaultwarden, Gitea, n8n (managed Compose stacks); more via the Compose editor |
+| 2FA | Yes | Roadmap (sessions, CSRF and login rate limiting are in 0.7.0) |
+| Cron / scheduled tasks | Yes | Not in 0.7.0 |
+| One-click app catalogue | Yes | Yes — 8 curated apps: WordPress, phpBB, Flarum (native PHP installs), Roundcube (webmail), Uptime Kuma, Vaultwarden, Gitea, n8n (managed Compose stacks); more via the Compose editor |
 | Control panel self-update | Sometimes | Yes — dashboard Update button, GitHub release check, SHA-256 verified archive, atomic binary replace and automatic re-exec |
 
 ## Product decisions
