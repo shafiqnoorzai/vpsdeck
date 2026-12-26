@@ -19,7 +19,11 @@ import (
 const (
 	MaxEditableSize = 1 << 20  // 1 MiB for the text editor
 	MaxWriteSize    = 2 << 20  // 2 MiB saved from the editor
-	MaxUploadBytes  = 64 << 20 // 64 MiB per upload request
+	MaxUploadBytes  = 64 << 20 // 64 MiB per multipart upload request
+
+	UploadChunkBytes     = 4 << 20   // 4 MiB chunks for resumable uploads
+	MaxChunkedUploadSize = 2 << 30   // 2 GiB maximum chunked upload
+	MaxURLUploadSize     = 256 << 20 // 256 MiB maximum remote URL upload
 )
 
 // Sentinel errors returned by the file manager. Handlers map these to HTTP
@@ -398,6 +402,10 @@ func (fm *FileManager) ReadText(rootAbs, rel string) (string, FileEntry, error) 
 // requested mode/owner and renames it over target. Rename replaces a symlink
 // itself rather than following it.
 func writeAtomic(dir, target string, data []byte, mode os.FileMode, owner fileOwner) error {
+	return writeAtomicReader(dir, target, bytes.NewReader(data), mode, owner)
+}
+
+func writeAtomicReader(dir, target string, r io.Reader, mode os.FileMode, owner fileOwner) error {
 	tmp, err := os.CreateTemp(dir, ".vpsdeck-*.tmp")
 	if err != nil {
 		return err
@@ -407,7 +415,7 @@ func writeAtomic(dir, target string, data []byte, mode os.FileMode, owner fileOw
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 	}
-	if _, err := tmp.Write(data); err != nil {
+	if _, err := io.Copy(tmp, r); err != nil {
 		cleanup()
 		return err
 	}

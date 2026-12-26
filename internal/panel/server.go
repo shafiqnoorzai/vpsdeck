@@ -47,6 +47,9 @@ type Server struct {
 	appHTTP *http.Client
 	appMu   sync.Mutex
 
+	uploadMu      sync.Mutex
+	fileURLClient *http.Client
+
 	updateMu      sync.Mutex
 	updateAPIURL  string
 	updateExe     string
@@ -188,6 +191,12 @@ func (s *Server) routes() {
 	m.Handle("POST /api/files/rename", s.auth(http.HandlerFunc(s.handleFileRename)))
 	m.Handle("DELETE /api/files", s.auth(http.HandlerFunc(s.handleFileDelete)))
 	m.Handle("POST /api/files/upload", s.auth(http.HandlerFunc(s.handleFileUpload)))
+	m.Handle("POST /api/files/upload/init", s.auth(http.HandlerFunc(s.handleFileUploadInit)))
+	m.Handle("PUT /api/files/upload/chunk", s.auth(http.HandlerFunc(s.handleFileUploadChunk)))
+	m.Handle("POST /api/files/upload/complete", s.auth(http.HandlerFunc(s.handleFileUploadComplete)))
+	m.Handle("DELETE /api/files/upload", s.auth(http.HandlerFunc(s.handleFileUploadAbort)))
+	m.Handle("POST /api/files/upload-url", s.auth(http.HandlerFunc(s.handleFileUploadURL)))
+	m.Handle("POST /api/files/extract", s.auth(http.HandlerFunc(s.handleFileExtract)))
 	m.Handle("GET /api/files/download", s.auth(http.HandlerFunc(s.handleFileDownload)))
 
 	m.HandleFunc("/", s.handleStatic)

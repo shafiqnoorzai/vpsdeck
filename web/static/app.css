@@ -858,6 +858,41 @@ html[data-theme="dark"] .fm-crumb { color: var(--teal-bright); }
 .fm-editor:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 18%, transparent); background: var(--surface); }
 .fm-editor-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .fm-layout + .notice { margin-top: 14px; }
+.fm-layout.with-upload-dock { padding-bottom: 300px; }
+
+/* ---------- upload manager dock ---------- */
+.upload-dock { position: fixed; right: 22px; bottom: 22px; z-index: 55; width: min(390px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.upload-dock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.upload-dock.minimized .upload-dock-head { border-bottom: none; }
+.upload-dock-toggle { display: flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--text); font-weight: 650; font-size: 13px; padding: 2px; }
+.upload-dock-toggle .icon { width: 15px; height: 15px; color: var(--muted); }
+.up-badge { font-style: normal; font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
+.up-badge.done { background: var(--green-soft); color: var(--green); }
+.up-badge.fail { background: var(--red-soft); color: var(--red); }
+.upload-dock-body { max-height: 330px; overflow-y: auto; padding: 2px 0; }
+.up-item { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.up-item:last-child { border-bottom: none; }
+.up-icon { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface-3); color: var(--muted); margin-top: 1px; }
+.up-item.uploading .up-icon { background: var(--teal-soft); color: var(--teal); }
+.up-item.done .up-icon { background: var(--green-soft); color: var(--green); }
+.up-item.error .up-icon { background: var(--red-soft); color: var(--red); }
+.up-icon .icon { width: 14px; height: 14px; }
+.up-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.up-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.up-name { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-percent { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); flex: none; display: inline-flex; align-items: center; }
+.up-percent .icon { width: 12px; height: 12px; color: var(--green); }
+.up-dest { font-family: var(--font-mono); font-size: 10px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-bar { height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.up-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--teal); transition: width 0.18s linear; }
+.up-bar.done span { background: var(--green); }
+.up-bar.error span { background: var(--red); }
+.up-meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-item.error .up-meta { color: var(--red); white-space: normal; overflow-wrap: anywhere; }
+.up-actions { display: flex; gap: 2px; align-items: center; flex: none; }
+.up-act { width: 24px; height: 24px; display: grid; place-items: center; border: none; border-radius: 7px; background: transparent; color: var(--muted); padding: 0; }
+.up-act:hover { background: var(--surface-3); color: var(--text); }
+.up-act .icon { width: 13px; height: 13px; }
 
 /* ---------- control panel updates ---------- */
 .update-row { display: flex; align-items: flex-start; gap: 10px; }
@@ -1000,6 +1035,9 @@ html[data-theme="dark"] .app-domain-link { color: var(--teal-bright); }
   .fm-toolbar { padding: 12px 13px 8px; }
   .fm-actions { padding: 0 13px 11px; }
   .fm-main-panel .panel-foot { flex-wrap: wrap; }
+  .upload-dock { right: 10px; left: 10px; bottom: 10px; width: auto; }
+  .upload-dock-body { max-height: 240px; }
+  .fm-layout.with-upload-dock { padding-bottom: 260px; }
 }
 @media (max-width: 480px) {
   .hero-actions { flex-direction: column; align-items: stretch; }

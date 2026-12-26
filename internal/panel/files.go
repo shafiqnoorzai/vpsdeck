@@ -129,7 +129,12 @@ func (s *Server) handleFileRoots(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, "Could not load file locations.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": roots, "max_upload_mb": integrations.MaxUploadBytes >> 20, "max_edit_kb": integrations.MaxEditableSize >> 10})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":         roots,
+		"max_upload_mb": integrations.MaxUploadBytes >> 20, "max_edit_kb": integrations.MaxEditableSize >> 10,
+		"max_chunked_mb": integrations.MaxChunkedUploadSize >> 20, "max_url_mb": integrations.MaxURLUploadSize >> 20,
+		"chunk_kb": integrations.UploadChunkBytes >> 10,
+	})
 }
 
 func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
@@ -347,6 +352,12 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	overwrite := r.FormValue("overwrite") == "1" || r.FormValue("overwrite") == "true"
+	if r.FormValue("mkdirs") == "1" || r.FormValue("mkdirs") == "true" {
+		if err := s.files.EnsureDir(root.Path, relDir); err != nil {
+			s.failFile(w, err)
+			return
+		}
+	}
 
 	var headers []*multipart.FileHeader
 	if r.MultipartForm != nil {

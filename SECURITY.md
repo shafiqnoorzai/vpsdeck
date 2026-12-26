@@ -6,7 +6,7 @@ VPSDeck is an administrator control panel: anyone who can sign in can change web
 
 Open a private security advisory through GitHub ("Security" → "Report a vulnerability") on `shafiqnoorzai/vpsdeck`, or contact the maintainer directly. Please include reproduction steps, affected version and impact. Do not open a public issue for an unpatched vulnerability.
 
-## Design controls in 0.4.0
+## Design controls in 0.5.0
 
 - Passwords are hashed with bcrypt (cost 11) and never logged. The first admin password must be at least 12 characters.
 - Session tokens are 256-bit random values; only their SHA-256 hash is stored. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when HTTPS is detected. Sessions expire after 12 hours (7 days with "keep me signed in").
@@ -17,6 +17,7 @@ Open a private security advisory through GitHub ("Security" → "Report a vulner
 - Website document roots are confined to the configured web root by default. Caddy and BIND configurations are validated before reload and restored if validation or reload fails.
 - The file manager only exposes `VPSDECK_WEB_ROOT` and static/PHP site roots. Paths are strictly parsed (no `..`, absolute paths, backslashes, NUL or control characters), every parent component is checked with `Lstat` and symlinks are never followed for browsing, reading, editing, uploading or downloading; deleting a symlink removes only the link. Editor reads are capped at 1 MB, editor saves at 2 MB and uploads at 64 MB per request; all file mutations are audited.
 - The app store downloads only fixed official HTTPS URLs and caps downloads at 250 MB and extracted content at 450 MB / 25,000 files. Archive extraction rejects path traversal, absolute paths, symlinks, hard links and special files, normalises permissions, and strips the top-level archive directory. PHP apps get a dedicated database/user, run their installer as `www-data`, and return generated admin/database credentials once without storing passwords in VPSDeck's database. Docker app stacks bind only to `127.0.0.1` and store generated secrets in `0600` stack `.env` files; Caddy exposes them through HTTPS.
+- File manager uploads are confined to allowed roots. Multipart uploads are capped at 64 MB per request, chunked uploads at 2 GB with 4 MB chunks, and URL downloads at 256 MB. Upload sessions live under `<data>/uploads` (0700, files 0600) with 128-bit random IDs, are bound to an allowed root, reject invalid names/paths and expire after 24 hours. URL uploads refuse schemes other than http/https, embedded credentials, and connections whose resolved IP is loopback, private, link-local, CGNAT, multicast or reserved; the check is enforced in the dialer to prevent DNS rebinding, and redirects are capped at five. Archive extraction uses the same traversal/symlink/size protections as the app store and extracts to a temp directory renamed into place only after success.
 - Self-update is authenticated + CSRF protected, downloads only the latest release assets reported by the configured GitHub release API over HTTPS, verifies the archive SHA-256 against the release's `checksums.txt`, rejects non-ELF binaries, and replaces the executable via a same-directory temp file + atomic rename. It requires a writable binary directory (the root-run systemd service normally satisfies this) and is disabled in dry-run mode. All attempts are audited as `update.apply`.
 - The container inspect view masks common secret-like environment variables until explicitly revealed.
 - Database, mailbox and user passwords are generated with `crypto/rand`, returned once, and not persisted by VPSDeck.
@@ -26,7 +27,7 @@ Open a private security advisory through GitHub ("Security" → "Report a vulner
 
 - Put the panel behind HTTPS. Either install with `VPSDECK_DOMAIN=panel.example.com` (Caddy obtains a certificate) or reverse-proxy the panel's HTTP port through your own TLS terminator. Set `VPSDECK_SECURE_COOKIES=1` if your proxy does not send `X-Forwarded-Proto: https`.
 - Do not expose port 8080 directly to the public internet when using a domain. Restrict it with a firewall or bind it to loopback.
-- Restrict access by IP allowlist or a VPN where possible. 2FA and user roles are not part of 0.4.0.
+- Restrict access by IP allowlist or a VPN where possible. 2FA and user roles are not part of 0.5.0.
 - Keep the host patched (`unattended-upgrades`), enable a firewall (for example UFW: allow 22, 80, 443; only 25/143/465/587/993 if running mail) and fail2ban.
 - Sign in over a trusted network. The SQL console intentionally executes administrator-level SQL and the terminal-style actions are powerful.
 - VPSDeck needs root for Docker, Caddy/BIND reloads, systemd control and local database socket/peer auth. Run it only on a server you control and do not expose the data directory (`/var/lib/vpsdeck`) to other users; it is created with mode 0700.

@@ -56,6 +56,11 @@ More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/scre
 - New and edited files keep their permissions and owner; new files inherit their parent folder's owner so PHP-FPM/Caddy can keep working normally. Writes are atomic (temp file + rename).
 - Access is confined to the listed roots. Absolute paths, `..`, backslashes, NUL/control characters and symlinks in any parent component are rejected; deleting a symlink only removes the link, never its target.
 - **Files** buttons in the Websites table jump straight to that site's document root. Every write, upload, rename, mkdir and delete is recorded in the activity log.
+- **Online uploader (0.5.0):** an Uploads dock shows per-file progress, percentage, transferred/total size and speed for queued and active transfers (two concurrent uploads). Finished/failed items can be dismissed, cleared, retried or cancelled, and the dock can be minimised.
+- **Large resumable uploads:** files larger than 8 MB automatically use 4 MB chunked uploads (`/api/files/upload/init` → `/chunk` → `/complete`) up to 2 GB, with offset validation, automatic resume from the last received byte on retry, overwrite confirmation and server-side session cleanup on cancel (24 h expiry).
+- **Folder uploads and clipboard paste:** pick a folder with the folder picker or drag-and-drop folders to preserve their directory structure (folders are created safely via `mkdirs`); paste images or files from the clipboard with Ctrl/Cmd+V into the current folder.
+- **Upload from URL:** download an external file directly into the current folder (256 MB limit) with optional filename override. Only `http://`/`https://` without embedded credentials are allowed; DNS results that resolve to loopback, private, link-local, CGNAT, multicast or reserved IPs are refused at dial time, redirects are capped at 5, and the same overwrite flow applies.
+- **Extract archives online:** `.zip`, `.tar.gz` and `.tgz` files get an Extract action that unpacks them into a new folder named after the archive (safe extraction in a temp dir, atomic rename, conflict if the folder exists, no leftover partial files on failure).
 
 ### App store
 - A curated catalog with one-click installs for **WordPress**, **phpBB**, **Flarum**, **Uptime Kuma**, **Vaultwarden**, **Gitea** and **n8n**.
@@ -142,7 +147,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.4.0`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.5.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -201,7 +206,7 @@ The panel runs as root by design: Docker, systemd, Caddy/BIND reloads and local 
 | --- | --- | --- |
 | Websites | **Caddy** | `site-<id>.caddy` snippets in `/etc/caddy/vpsdeck`, validation via `caddy validate`, reload via `systemctl reload caddy`; rollback restores previous snippets; document roots are managed through the Files page |
 | App store | **Official archives + PHP CLI**, **Docker Compose** | PHP apps download official packages, create databases via `mysql`, run the app installers as `www-data` and sync Caddy; Compose apps deploy managed stacks under `/var/lib/vpsdeck/stacks/<slug>/` with loopback ports and Caddy HTTPS proxy sites |
-| File manager | **Go `os` stdlib** | Confined to `VPSDECK_WEB_ROOT` and static/PHP site roots; symlink and traversal safe, atomic writes, owner/mode preservation, 64 MB uploads, 1 MB text edits |
+| File manager | **Go `os` stdlib** | Confined to `VPSDECK_WEB_ROOT` and static/PHP site roots; symlink and traversal safe, atomic writes, owner/mode preservation, 64 MB multipart uploads, 2 GB chunked/resumable uploads, 256 MB SSRF-protected URL downloads, folder uploads, clipboard paste, archive extraction, 1 MB text edits |
 | DNS | **BIND 9** | `db.<domain>` files in `/var/lib/bind/vpsdeck`, aggregate `/etc/bind/vpsdeck/zones.conf`, checks with `named-checkzone` and `named-checkconf`, reloads `named`; rollback restores files |
 | Docker | **Docker CLI + Compose v2** | Containers, images, volumes, networks; managed stacks in `/var/lib/vpsdeck/stacks/<name>/docker-compose.yml` as project `vpsdeck-<name>` |
 | Databases | **MariaDB/MySQL**, **PostgreSQL** | `mysql`/`mariadb` client (root socket) and `runuser -u postgres -- psql`; dumps via `mysqldump`/`mariadb-dump` and `pg_dump` |
@@ -286,7 +291,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | Auth | `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password`, `PUT /api/auth/profile` |
 | System | `GET /api/health`, `GET /api/dashboard`, `GET /api/server`, `POST /api/server/services/{name}/{action}`, `GET /api/settings`, `GET /api/activity` |
 | Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply`, `GET /api/php` |
-| Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `DELETE /api/files` |
+| Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `POST /api/files/upload/init`, `PUT /api/files/upload/chunk`, `POST /api/files/upload/complete`, `DELETE /api/files/upload`, `POST /api/files/upload-url`, `POST /api/files/extract`, `DELETE /api/files` |
 | App store | `GET /api/apps`, `POST /api/apps/install` |
 | Panel updates | `GET /api/update/check`, `POST /api/update/apply` |
 | Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
@@ -315,7 +320,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.4.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.5.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -333,7 +338,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.4.0 was built and verified on Debian 13:
+VPSDeck 0.5.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -341,6 +346,15 @@ VPSDeck 0.4.0 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.5.0
+
+- **Online uploader for the File manager:** floating Uploads dock with per-file progress/speed, two concurrent transfers, retry/cancel/dismiss/clear controls, minimizable panel, and automatic overwrite confirmation.
+- **Large resumable uploads:** files over 8 MB use 4 MB chunked uploads (up to 2 GB) via `/api/files/upload/init`, `/chunk`, `/complete` and cancel via `DELETE /api/files/upload`; offsets are validated and retries resume from the last received byte. Multipart uploads support `mkdirs=1` for nested folder uploads.
+- **Folder uploads and clipboard paste:** folder picker and drag-and-dropped directories preserve subfolders; pasted clipboard files/images are queued into the current folder.
+- **Upload from URL:** `POST /api/files/upload-url` downloads external files (256 MB cap) with SSRF protections: http/https only, no embedded credentials, private/loopback/link-local/CGNAT/multicast/reserved IPs refused at dial time, max 5 redirects, filename from override/Content-Disposition/URL path.
+- **Archive extraction:** `POST /api/files/extract` and an Extract row action for `.zip`, `.tar.gz`, `.tgz`, extracting safely into a new folder via a temp dir + atomic rename.
+- New limits returned by `/api/files/roots` (`max_chunked_mb`, `max_url_mb`, `chunk_kb`); audit entries for URL uploads and extraction; unit/httptest and Chromium coverage; version 0.5.0.
 
 ### 0.4.0
 
