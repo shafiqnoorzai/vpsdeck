@@ -859,6 +859,15 @@ html[data-theme="dark"] .fm-crumb { color: var(--teal-bright); }
 .fm-editor-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .fm-layout + .notice { margin-top: 14px; }
 
+/* ---------- control panel updates ---------- */
+.update-row { display: flex; align-items: flex-start; gap: 10px; }
+.update-row .status-dot { margin-top: 4px; }
+.update-row > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.update-row b { font-size: 13px; font-weight: 650; color: var(--text); }
+.update-row span:not(.status-dot) { font-size: 12px; color: var(--muted); line-height: 1.45; }
+#update-panel .panel-body { padding-top: 13px; padding-bottom: 14px; }
+#update-panel .form-note { line-height: 1.5; }
+
 /* ---------- app store ---------- */
 .app-store-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .app-store-bar .form-note { text-align: right; max-width: 700px; }

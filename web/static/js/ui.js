@@ -446,6 +446,7 @@ const ACTION_LABELS = {
   "file.rename": "Renamed file",
   "file.delete": "Deleted file",
   "app.install": "Installed app",
+  "update.apply": "Updated VPSDeck",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",
@@ -469,6 +470,7 @@ export function actionIcon(action) {
   if (action.startsWith("backup.")) return "archive";
   if (action.startsWith("file.")) return "folder";
   if (action.startsWith("app.")) return "grid";
+  if (action.startsWith("update.")) return "download";
   if (action.startsWith("service.")) return "wrench";
   return "activity";
 }

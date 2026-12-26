@@ -15,6 +15,7 @@ VPSDeck is for people who run a VPS and want a clean control panel without givin
 - **Real integrations, not mock-ups:** Caddy, BIND 9, Docker + Compose, MariaDB/MySQL, PostgreSQL and Docker Mailserver.
 - **Safe by construction:** commands run without a shell, generated configs are validated before reload and rolled back on failure, and destructive actions ask for typed confirmation.
 - **App store with one-click installers:** WordPress, phpBB, Flarum, Uptime Kuma, Vaultwarden, Gitea and n8n. VPSDeck downloads official archives or deploys managed Compose stacks, creates databases, publishes HTTPS sites and shows admin credentials once.
+- **Built-in panel updates:** the dashboard checks GitHub for a newer VPSDeck release, shows an Update button, verifies the official checksum, replaces the binary atomically and restarts the panel automatically.
 - **File manager included:** browse website roots, upload with drag-and-drop, edit text files, rename, download and delete — confined to managed web roots and protected against path traversal and symlink escapes.
 - **Light and dark themes**, responsive down to mobile, keyboard-friendly dialogs.
 
@@ -100,6 +101,13 @@ More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/scre
 - **Database dumps:** `.sql` from MariaDB/MySQL or PostgreSQL.
 - Download or delete from the browser; backups live in `<data>/backups` with mode `0600`.
 
+### Control panel updates
+- The dashboard has a **VPSDeck updates** panel that checks the latest GitHub release and shows either "vX is up to date" or an **Update to vY** button, plus a link to the release notes.
+- Clicking update asks for confirmation, downloads the release archive for this CPU architecture (`vpsdeck-linux-amd64.tar.gz` or `arm64`), downloads `checksums.txt` and verifies the SHA-256 checksum before doing anything else.
+- The release archive is safely extracted, the new binary is checked to be a Linux ELF executable, and it is written to a temp file beside the current binary, fsynced and atomically renamed over it (mode 0755).
+- The panel then re-execs itself with the new binary in the same process (no SSH, no manual systemctl). Sessions and SQLite data survive; the dashboard polls `/api/health` until the new version answers and reloads.
+- Update checks are cached for 10 minutes; the "Check for updates" button forces a fresh check. Self-update is disabled in dry-run mode and when the binary directory is not writable. Every attempt is recorded in Activity as `update.apply`.
+
 ### Server, security & auditing
 - Live CPU, memory and disk gauges plus 30-minute CPU/memory history sampled every 5 seconds.
 - Systemd service control for Docker, Caddy, BIND, MariaDB, PostgreSQL, Fail2ban and OpenSSH (start/stop/restart, with confirmations; the panel cannot stop its own unit).
@@ -134,7 +142,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.3.1`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.4.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -248,6 +256,7 @@ All settings are environment variables read by `vpsdeck serve`. The installer wr
 | `VPSDECK_DOCKER_BIN` | `docker` | Docker CLI |
 | `VPSDECK_MAIL_CONTAINER` | `vpsdeck-mail` | Name of the managed Docker Mailserver container |
 | `VPSDECK_PHP_SOCKET_DIR` | `/run/php` | Directory scanned for running `php<version>-fpm.sock` pools |
+| `VPSDECK_UPDATE_API_URL` | GitHub latest release API for `shafiqnoorzai/vpsdeck` | Release metadata endpoint used by the dashboard update checker (overridable for mirrors/tests) |
 | `VPSDECK_MYSQL_USER` / `VPSDECK_MYSQL_PASSWORD` / `VPSDECK_MYSQL_HOST` | `root` / empty / empty (socket) | MariaDB/MySQL admin credentials (optional overrides) |
 | `VPSDECK_PSQL_OS_USER` | `postgres` | OS account used via `runuser` for `psql`/`pg_dump`; set `none` to call clients directly |
 | `VPSDECK_PG_PASSWORD` | empty | Optional `PGPASSWORD` when not using `runuser` |
@@ -279,6 +288,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | Websites | `GET|POST /api/sites`, `PUT|DELETE /api/sites/{id}`, `GET /api/sites/{id}/config`, `POST /api/sites/apply`, `GET /api/php` |
 | Files | `GET /api/files/roots`, `GET /api/files`, `GET /api/files/read`, `GET /api/files/download`, `PUT /api/files/write`, `POST /api/files/mkdir`, `POST /api/files/rename`, `POST /api/files/upload`, `DELETE /api/files` |
 | App store | `GET /api/apps`, `POST /api/apps/install` |
+| Panel updates | `GET /api/update/check`, `POST /api/update/apply` |
 | Domains & DNS | `GET|POST /api/domains`, `PUT|DELETE /api/domains/{id}`, `GET /api/dns`, `POST /api/dns/{domain}/records`, `PUT|DELETE /api/dns/records/{id}`, `POST /api/dns/apply`, `GET /api/dns/{domain}/export`, `GET /api/dns/lookup` |
 | Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
 | Databases | `GET|POST /api/databases`, `DELETE /api/databases/{engine}/{name}`, `POST /api/databases/{engine}/{name}/backup`, `POST …/users/{user}/password`, `DELETE …/users/{user}`, `POST /api/databases/query` |
@@ -305,7 +315,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.3.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.4.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -323,7 +333,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.3.1 was built and verified on Debian 13:
+VPSDeck 0.4.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -331,6 +341,14 @@ VPSDeck 0.3.1 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.4.0
+
+- New **control panel self-update** on the dashboard: checks GitHub for the latest release, shows an Update button with release notes link, downloads the matching architecture archive, verifies the SHA-256 checksum from `checksums.txt`, extracts safely, atomically replaces the binary and re-execs the panel so the new version starts automatically.
+- New API: `GET /api/update/check` (cached 10 minutes, `?force=1` for fresh checks) and `POST /api/update/apply` (auth + CSRF, disabled in dry-run); audit entry `update.apply`.
+- New `VPSDECK_UPDATE_API_URL` setting; update panel shows current/latest versions and handles offline/error states.
+- Unit/httptest coverage for version comparison, release lookup, checksum verification, binary replacement, failures and re-exec scheduling.
+- Version 0.4.0.
 
 ### 0.3.1
 

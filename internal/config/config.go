@@ -8,7 +8,7 @@ import (
 )
 
 // Version is set at build time with -ldflags "-X .../internal/config.Version=x.y.z".
-var Version = "0.3.1"
+var Version = "0.4.0"
 
 // Config holds runtime configuration for VPSDeck. Every value can be overridden
 // with an environment variable so the panel stays easy to deploy and test.
@@ -26,6 +26,7 @@ type Config struct {
 	DockerBin        string
 	MailContainer    string
 	PHPSocketDir     string
+	UpdateAPIURL     string
 	MySQLUser        string
 	MySQLPassword    string
 	MySQLHost        string
@@ -64,6 +65,7 @@ func Load() Config {
 		DockerBin:        env("VPSDECK_DOCKER_BIN", "docker"),
 		MailContainer:    env("VPSDECK_MAIL_CONTAINER", "vpsdeck-mail"),
 		PHPSocketDir:     env("VPSDECK_PHP_SOCKET_DIR", "/run/php"),
+		UpdateAPIURL:     env("VPSDECK_UPDATE_API_URL", "https://api.github.com/repos/shafiqnoorzai/vpsdeck/releases/latest"),
 		MySQLUser:        env("VPSDECK_MYSQL_USER", "root"),
 		MySQLPassword:    os.Getenv("VPSDECK_MYSQL_PASSWORD"),
 		MySQLHost:        os.Getenv("VPSDECK_MYSQL_HOST"),

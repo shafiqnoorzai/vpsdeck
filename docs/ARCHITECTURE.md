@@ -46,8 +46,8 @@ flowchart LR
 | `internal/config` | Environment-driven configuration with Debian/Ubuntu defaults and dry-run path derivation |
 | `internal/store` | SQLite schema, migrations, all persistence queries and models |
 | `internal/system` | `Runner` abstraction (`LocalRunner` uses `exec.CommandContext` without a shell), host facts, `/proc`-based metrics collector, systemd services, security posture |
-| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL, Docker Mailserver, the confined file manager (`files.go`) and the app catalog/install helpers (`apps.go`), plus validators |
-| `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups, file manager and app-store installers |
+| `internal/integrations` | Caddy, BIND, Docker/Compose, MariaDB/PostgreSQL, Docker Mailserver, the confined file manager (`files.go`), app catalog/install helpers (`apps.go`) and the release updater (`updater.go`), plus validators |
+| `internal/panel` | HTTP server, routes, auth/session middleware, CSRF, audit logging, handlers, backups, file manager, app-store installers and panel self-update |
 | `web` + `web/static` | Embedded SPA: `app.js`, `js/runtime.js`, `js/ui.js`, thirteen page modules (including `files.js` and `apps.js`), one stylesheet, self-hosted fonts |
 | `scripts/install.sh` | Self-contained Debian/Ubuntu installer |
 | `packaging/` | Reference systemd unit and environment file |
@@ -91,6 +91,18 @@ flowchart LR
   5. Create the PHP website record, sync Caddy (validation + rollback), save the `app_installs` row, and return one-time credentials. Any failure drops the database, deletes the site (and syncs Caddy), and removes the document root.
 - **Compose app sequence (Uptime Kuma, Vaultwarden, Gitea, n8n):** pick a free loopback port, generate a slug `<app>-<4 random chars>`, render a single-service Compose YAML (`BuildAppCompose`) with a named `data` volume and loopback port binding, write secrets to a `0600` `.env` (for `VAULTWARDEN_ADMIN_TOKEN`), and deploy through `Docker.DeployCompose` (which validates with `docker compose config -q` and rolls back on failure). Then create a proxy website pointing at `127.0.0.1:<port>`, sync Caddy, save the install record, and return the app URL plus generated credentials. Rollback brings the stack down and removes the stack directory, site and record.
 - Archive extraction, download limits, password generation, app config templates, Compose YAML generation and PHP selection are unit-tested in `internal/integrations/apps_test.go`; panel tests cover catalog/validation, Compose deployment, env files and download-failure cleanup.
+
+### Control panel updates
+
+- `GET /api/update/check` calls `CheckForUpdate` (`internal/integrations/updater.go`) against `VPSDECK_UPDATE_API_URL` (GitHub's latest-release endpoint by default), compares the release tag with `config.Version`, and returns current/latest/update-available plus release notes URL and the matching `vpsdeck-linux-<GOARCH>.tar.gz` / `checksums.txt` asset URLs. Results are cached for 10 minutes; `?force=1` bypasses the cache. The response also reports `can_update` and a reason (dry-run mode, non-Linux, unwritable binary directory).
+- `POST /api/update/apply` re-checks GitHub (never trusts a stale cache), requires an update, then:
+  1. Downloads `checksums.txt` and the release archive into a `0700` temp directory with size caps.
+  2. Compares the archive SHA-256 with the release checksum before unpacking; mismatch aborts.
+  3. Extracts with `ExtractArchive` (same traversal/symlink/size protections as the app store) and requires a Linux ELF `vpsdeck` binary in the archive.
+  4. Writes the new binary to a temp file beside the running executable, `chmod 0755`, `fsync` and atomic `os.Rename` over the target.
+  5. Audits `update.apply`, returns `{ok, version, restarting:true}` and schedules `syscall.Exec` of the replaced binary with the same argv/env. The process keeps its PID under systemd; SQLite sessions and CSRF tokens survive. The SPA polls `/api/health` until the new version responds, then reloads.
+- If replacement or re-exec fails, the error is returned/logged; the old process keeps running and the next restart picks up the new binary. Self-update is rejected in dry-run mode and when the binary directory is not writable.
+- Tests cover version comparison, release lookup/filtering, checksum mismatch, non-ELF rejection, atomic replacement, failure paths, dry-run rejection and the re-exec callback.
 
 ### File manager
 
@@ -180,8 +192,8 @@ Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mod
 
 ## Testing strategy
 
-- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, Mailserver command/DKIM/quota flows, file-manager confinement/atomic writes/upload conflicts/symlink rejection (`files_test.go`), and app-store catalog, secure archive extraction, download limits, config/Compose templates and password generation (`apps_test.go`).
+- `internal/integrations`: pure validation tests, zone/site rendering checks, and fake-runner tests for Caddy/BIND rollback, Docker argv construction and parsing, Compose validation/rollback, SQL quoting/parsing, Mailserver command/DKIM/quota flows, file-manager confinement/atomic writes/upload conflicts/symlink rejection (`files_test.go`), app-store catalog, secure archive extraction, download limits, config/Compose templates and password generation (`apps_test.go`), and update version comparison, release lookup, checksum verification and binary replacement (`updater_test.go`).
 - `internal/store`: CRUD, uniqueness, cascades, session expiry cleanup.
-- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s; plus dedicated flows for the file manager (`files_test.go`) and the app store (`apps_test.go`: catalog/validation, Compose deploy, secret env wiring, download-failure cleanup).
+- `internal/panel`: an end-to-end `httptest` flow covering setup, cookies, CSRF, auth rate limiting helpers, site CRUD/rollback, domain/DNS/zone export/apply, backups/download, read-only overviews, profile/password changes, logout/login, SPA fallback and 404s; plus dedicated flows for the file manager (`files_test.go`), the app store (`apps_test.go`: catalog/validation, Compose deploy, secret env wiring, download-failure cleanup) and panel self-update (`update_test.go`: check/apply, checksum/non-ELF failures, re-exec scheduling, dry-run rejection).
 - `internal/system`: `/proc` parsing, collector ring/run loop, service validation, error formatting.
 - During development the UI was exercised in headless Chromium with a Puppeteer script covering every page, CRUD flows, modals, SQL console, mail/DNS actions, backups, theme switching and a 390×844 mobile viewport. Demo data used local shims for Docker Mailserver and database clients; real host Docker was used read-only for container listing/inspect/logs.

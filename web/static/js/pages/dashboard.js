@@ -1,5 +1,9 @@
 import { api, state, setHostInfo, addTimer, navigate } from "../runtime.js";
-import { icon, esc, fmtBytes, fmtUptime, relTime, fmtDateTime, actionLabel, toast, setBusy } from "../ui.js";
+import { icon, esc, fmtBytes, fmtUptime, relTime, fmtDateTime, actionLabel, toast, setBusy, confirmDialog } from "../ui.js";
+
+let updateInfo = null;
+let updateError = "";
+let updatePhase = "";
 
 const GAUGE_COLORS = { cpu: "#32b3a6", memory: "#ff8a66", disk: "#f0c070" };
 const GAUGE_R = 44;
@@ -183,6 +187,96 @@ function quickBody() {
   </div>`;
 }
 
+function updatePanelHTML() {
+  if (updatePhase === "applying") {
+    return `<div class="update-row"><span class="status-dot warn"></span><div><b>Installing update…</b><span>Downloading the official release and verifying its SHA-256 checksum.</span></div></div>`;
+  }
+  if (updatePhase === "restarting") {
+    return `<div class="update-row"><span class="status-dot warn"></span><div><b>Restarting VPSDeck…</b><span>Waiting for v${esc(updateInfo?.latest || "the new version")} to come back online.</span></div></div>`;
+  }
+  if (updateError) {
+    return `<div class="update-row"><span class="status-dot bad"></span><div><b>Could not check for updates</b><span>${esc(updateError)}</span></div></div><button type="button" class="btn btn-sm" data-update-check style="margin-top:10px">${icon("refresh")}Try again</button>`;
+  }
+  if (!updateInfo) {
+    return `<div class="update-row"><span class="status-dot idle"></span><div><b>Checking for updates…</b><span>Talking to GitHub releases.</span></div></div>`;
+  }
+  const i = updateInfo;
+  if (i.update_available) {
+    return `<div class="update-row"><span class="status-dot warn"></span><div><b>Update available: v${esc(i.latest)}</b><span>You are running v${esc(i.current)}${i.published_at ? " · published " + esc(String(i.published_at).slice(0, 10)) : ""}</span></div></div>
+      <div class="row wrap" style="margin-top:11px;gap:7px">
+        <button type="button" class="btn btn-primary btn-sm" data-update-apply ${i.can_update ? "" : "disabled"}>${icon("download")}Update to v${esc(i.latest)}</button>
+        ${i.release_url ? `<a class="btn btn-sm" href="${esc(i.release_url)}" target="_blank" rel="noopener">${icon("external")}Release notes</a>` : ""}
+      </div>
+      <p class="form-note" style="margin-top:9px">${i.can_update ? "Downloads the official release, verifies its checksum and restarts the panel automatically. Your sites and data are not touched." : esc(i.reason || "Self-update is not available on this server.")}</p>`;
+  }
+  return `<div class="update-row"><span class="status-dot ok"></span><div><b>VPSDeck v${esc(i.current)} is up to date</b><span>Latest release v${esc(i.latest)} · checked ${esc(relTime(i.checked_at))}</span></div></div>
+    <button type="button" class="btn btn-sm" data-update-check style="margin-top:10px">${icon("refresh")}Check for updates</button>`;
+}
+
+function paintUpdatePanel(view) {
+  const body = view.querySelector("#update-body");
+  if (body) body.innerHTML = updatePanelHTML();
+}
+
+async function loadUpdateInfo(view, force = false) {
+  try {
+    updateInfo = await api("/update/check" + (force ? "?force=1" : ""));
+    updateError = "";
+  } catch (err) {
+    updateError = err.message || "GitHub could not be reached.";
+  }
+  if (view.isConnected) paintUpdatePanel(view);
+}
+
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+async function waitForUpdatedVersion(view, target) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    await sleep(900);
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      if (res.ok) {
+        const health = await res.json();
+        if (health.version === target) {
+          toast(`VPSDeck updated to v${target}. Reloading…`, "success");
+          setTimeout(() => location.reload(), 700);
+          return;
+        }
+      }
+    } catch (_) { /* the server is briefly restarting */ }
+  }
+  updatePhase = "";
+  updateError = `The update was installed but the panel did not report v${target} within 60 seconds. Refresh this page or check the service logs.`;
+  if (view.isConnected) paintUpdatePanel(view);
+}
+
+async function applyPanelUpdate(view) {
+  const i = updateInfo;
+  if (!i || !i.update_available) return;
+  const ok = await confirmDialog({
+    title: "Update VPSDeck?",
+    message: `Download and install <strong>VPSDeck v${esc(i.latest)}</strong>? The panel will restart automatically and reconnect. Websites, databases, email and settings are not changed.`,
+    confirmText: `Update to v${i.latest}`,
+  });
+  if (!ok) return;
+  updatePhase = "applying";
+  updateError = "";
+  paintUpdatePanel(view);
+  try {
+    const res = await api("/update/apply", { method: "POST", body: {} });
+    updatePhase = "restarting";
+    if (res && res.version && updateInfo) updateInfo.latest = res.version;
+    paintUpdatePanel(view);
+    await waitForUpdatedVersion(view, (res && res.version) || i.latest);
+  } catch (err) {
+    updatePhase = "";
+    updateError = err.message || "Update failed.";
+    paintUpdatePanel(view);
+    toast(err.message || "Update failed.", "error");
+  }
+}
+
 export async function render(view, query) {
   let data;
   try {
@@ -234,6 +328,10 @@ export async function render(view, query) {
         </div>
       </div>
       <aside class="dash-side">
+        <section class="panel" id="update-panel">
+          <div class="panel-head"><div class="panel-title-row"><div class="panel-title">VPSDeck updates</div><div class="panel-sub">Control panel version</div></div>${state.version ? `<span class="badge badge-mono" title="Installed version">v${esc(state.version)}</span>` : ""}</div>
+          <div class="panel-body" id="update-body">${updatePanelHTML()}</div>
+        </section>
         <section class="panel">
           <div class="panel-head"><div class="panel-title-row"><div class="panel-title">Services</div><div class="panel-sub">Systemd units VPSDeck works with</div></div><a class="btn btn-sm btn-ghost" href="#/server">Manage</a></div>
           <div class="service-list" id="services-body">${servicesBody(data)}</div>
@@ -245,9 +343,24 @@ export async function render(view, query) {
       </aside>
     </div>`;
 
+  updateInfo = null;
+  updateError = "";
+  updatePhase = "";
   paint(view, data, true);
+  loadUpdateInfo(view, false);
 
   view.addEventListener("click", async (e) => {
+    const updateCheck = e.target.closest("[data-update-check]");
+    if (updateCheck) {
+      setBusy(updateCheck, true, "Checking…");
+      updateError = "";
+      await loadUpdateInfo(view, true);
+      return;
+    }
+    if (e.target.closest("[data-update-apply]")) {
+      await applyPanelUpdate(view);
+      return;
+    }
     const quick = e.target.closest("[data-quick]");
     if (quick) {
       const dest = quick.dataset.quick;
