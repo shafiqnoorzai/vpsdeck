@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -259,6 +260,29 @@ func (s *Server) Handler() http.Handler {
 
 // ---------- static files ----------
 
+var staticJSImportRe = regexp.MustCompile(`(from\s+["'])(\.{1,2}/[^"']+\.js)(["'])`)
+
+// versionStaticAsset rewrites index.html asset URLs and ES module imports with
+// the current release version. This busts browser/Cloudflare caches on every
+// update (important for mobile browsers such as iOS Chrome) without manual
+// cache-busting edits in the source tree.
+func versionStaticAsset(name string, data []byte, version string) []byte {
+	if version == "" {
+		version = "dev"
+	}
+	ext := path.Ext(name)
+	switch {
+	case ext == ".html":
+		s := string(data)
+		s = strings.ReplaceAll(s, `"/app.js"`, `"/app.js?v=`+version+`"`)
+		s = strings.ReplaceAll(s, `"/app.css"`, `"/app.css?v=`+version+`"`)
+		return []byte(s)
+	case ext == ".js":
+		return staticJSImportRe.ReplaceAll(data, []byte("${1}${2}?v="+version+"${3}"))
+	}
+	return data
+}
+
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -290,17 +314,22 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		}
 		name = "index.html"
 	}
+	data = versionStaticAsset(name, data, config.Version)
 	ext := path.Ext(name)
 	ctype := mime.TypeByExtension(ext)
 	if ctype == "" {
 		ctype = "application/octet-stream"
 	}
-	if ext == ".html" {
-		w.Header().Set("Cache-Control", "no-cache")
-	} else {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-	}
+	// Frontend assets always revalidate (with ETag); never cache them stale.
+	sum := sha256.Sum256(data)
+	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+	w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+	w.Header().Set("ETag", etag)
 	w.Header().Set("Content-Type", ctype)
+	if inm := r.Header.Get("If-None-Match"); inm != "" && (inm == etag || strings.Contains(inm, etag)) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	if r.Method == http.MethodHead {
 		return
 	}

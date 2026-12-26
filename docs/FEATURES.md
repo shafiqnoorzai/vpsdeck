@@ -21,7 +21,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 
 ## Feature matrix
 
-| Capability | Common in panels | VPSDeck 0.14.0 |
+| Capability | Common in panels | VPSDeck 0.15.0 |
 | --- | --- | --- |
 | Static, PHP and reverse-proxy websites | Yes | Yes — Caddy blocks with validation and rollback |
 | Automatic HTTPS / custom certificates | Yes | Yes — Let's Encrypt via Caddy, internal, custom files, or HTTP only |
@@ -29,7 +29,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | DNS records and zone export | Yes | Yes — A, AAAA, CNAME, MX, TXT, NS, SRV, CAA; BIND zone render, check, reload, export |
 | Domain renewal tracking | Sometimes | Yes — registrar, expiry, nameservers, notes; expiring-soon indicators |
 | Local DNS publishing | Yes (Hestia/Virtualmin) | Yes — BIND 9 with `named-checkzone` validation and atomically restored failures |
-| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.14.0 — zone export and copy-ready records provided instead |
+| External DNS providers (Cloudflare, Route 53…) | Yes in Virtualmin/1Panel | Not in 0.15.0 — zone export and copy-ready records provided instead |
 | Docker containers (run, start/stop, logs, inspect) | Yes | Yes — with CPU/memory stats and masked secret env vars |
 | Docker Compose stacks | Yes (Coolify/1Panel) | Yes — managed stacks with validated deploy, edit/redeploy, restart, down and remove |
 | Images, volumes, networks | Yes | Yes — list, pull/create, remove |
@@ -47,7 +47,7 @@ VPSDeck's feature set was assembled from the public feature pages and documentat
 | Monitoring | Yes | Live CPU/memory/swap-zram/disk usage panel with load and uptime, 30-minute history, service status |
 | Mobile experience | Yes | Responsive layout, mobile-friendly sidebar drawer with Quick links grid, 48 px touch targets, close button/scrim/Escape, one-click toggle (desktop collapse persisted), 390×844 verified |
 | 2FA | Yes | Yes — TOTP authenticator apps with ±30s window, 8 one-time recovery codes, two-step login challenge, enable/disable in Settings, audit entries |
-| Cron / scheduled tasks | Yes | Not in 0.14.0 |
+| Cron / scheduled tasks | Yes | Not in 0.15.0 |
 | One-click app catalogue | Yes | Yes — 10 curated apps: WordPress, phpBB, Flarum, Simple Machines Forum, Adminer (native PHP installs), Roundcube (webmail), Uptime Kuma, Vaultwarden, Gitea, n8n (managed Compose stacks); more via the Compose editor |
 | Control panel self-update | Sometimes | Yes — dashboard Update button, GitHub release check, SHA-256 verified archive, atomic binary replace and automatic re-exec |
 
