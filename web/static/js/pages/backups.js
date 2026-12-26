@@ -5,6 +5,7 @@ import {
 
 let data = null;
 let schedule = null;
+let offsite = null;
 let viewEl = null;
 let openedNew = false;
 
@@ -39,7 +40,7 @@ function tableHTML() {
       const meta = KIND_META[b.kind] || { label: b.kind, tile: "tile-panel", icon: "archive" };
       return `<tr>
         <td><div class="cell-main"><span class="tile ${meta.tile}">${icon(meta.icon)}</span><div class="cell-text"><span class="cell-title mono">${esc(b.filename)}</span><span class="cell-sub">${esc(b.target || meta.label)}</span></div></div></td>
-        <td><div class="row wrap" style="gap:4px"><span class="badge ${b.kind === "database" ? "badge-amber" : b.kind === "site" ? "badge-violet" : "badge-teal"}">${esc(meta.label)}</span>${b.auto ? `<span class="badge badge-blue" title="Created by the automatic backup schedule">Auto</span>` : ""}</div></td>
+        <td><div class="row wrap" style="gap:4px"><span class="badge ${b.kind === "database" ? "badge-amber" : b.kind === "site" ? "badge-violet" : "badge-teal"}">${esc(meta.label)}</span>${b.auto ? `<span class="badge badge-blue" title="Created by the automatic backup schedule">Auto</span>` : ""}${b.offsite_at ? `<span class="badge badge-green" title="Uploaded off-site ${esc(fmtDateTime(b.offsite_at))}">Off-site</span>` : (offsite?.configured ? `<span class="badge badge-amber" title="${esc(b.offsite_error || "Not uploaded off-site yet")}">Off-site pending</span>` : "")}</div></td>
         <td><span class="mono">${esc(fmtBytes(b.size))}</span></td>
         <td><span class="muted nowrap">${esc(fmtDateTime(b.created_at))}</span></td>
         <td><div class="row-actions">
@@ -100,17 +101,153 @@ function scheduleHTML() {
   </section>`;
 }
 
+function offsiteHTML() {
+  const o = offsite;
+  if (!o) return "";
+  const typeLabel = o.type === "webdav" ? "WebDAV" : o.type === "s3" ? "S3-compatible" : "Not configured";
+  const lastCls = o.last_status === "success" ? "badge-green" : o.last_status === "partial" ? "badge-amber" : o.last_status === "failed" ? "badge-red" : "badge-blue";
+  return `<section class="panel" id="backup-offsite-panel">
+    <div class="panel-head">
+      <div class="panel-title-row"><div class="panel-title">Off-site backups</div><div class="panel-sub">Copy backups to WebDAV (Nextcloud, ownCloud, …) or S3-compatible storage (AWS, Backblaze B2, R2, MinIO)</div></div>
+      <span class="badge ${o.configured ? "badge-green" : "badge-amber"}">${o.configured ? "Configured" : "Not configured"}</span>
+    </div>
+    <div class="panel-body">
+      <div class="backup-sched-grid">
+        <div><span class="backup-sched-label">Destination</span><b>${esc(typeLabel)}</b><span>${o.configured ? esc(o.url || "") : "Add an off-site destination so a lost server doesn't mean lost backups."}</span></div>
+        <div><span class="backup-sched-label">Remote path</span><b>${o.configured ? esc(o.prefix || "vpsdeck") : "—"}</b><span>${o.configured ? (o.type === "s3" ? `Bucket ${esc(o.bucket || "")} · ${esc(o.region || "")}` : `User ${esc(o.user || "(none)")}`) + (o.encrypt ? " · AES-256-GCM encrypted" : "") : "Encryption optional (AES-256-GCM with scrypt KDF)."}</span></div>
+        <div><span class="backup-sched-label">Last sync</span><b>${o.last_at ? `${esc(fmtDateTime(o.last_at))} <span class="badge ${lastCls}">${esc(o.last_status || "")}</span>` : "Never"}</b><span>${o.last_at ? esc(o.last_detail || "") : (o.pending ? `${o.pending} backup${o.pending === 1 ? "" : "s"} waiting to upload.` : "No uploads yet.")}</span></div>
+      </div>
+      <div class="row wrap" style="margin-top:14px;gap:8px">
+        <button type="button" class="btn btn-sm btn-primary" data-edit-offsite>${icon("upload")}Configure off-site</button>
+        <button type="button" class="btn btn-sm" data-test-offsite ${o.configured ? "" : "disabled"}>${icon("send")}Test connection</button>
+        <button type="button" class="btn btn-sm" data-sync-offsite ${o.configured ? "" : "disabled"}>${icon("upload")}Upload pending${o.pending ? ` (${o.pending})` : ""}</button>
+        ${o.pending && o.configured ? `<span class="form-note">Scheduled and “Run now” backup sets also upload new backups automatically.</span>` : ""}
+      </div>
+    </div>
+  </section>`;
+}
+
+function openOffsiteModal() {
+  const o = offsite || { type: "webdav", url: "", user: "", bucket: "", region: "", prefix: "vpsdeck", encrypt: false };
+  const type = o.type || "webdav";
+  const body = `<form id="offsite-form" novalidate>
+    <div class="form-error" id="offsite-error" role="alert"></div>
+    <div class="field"><label for="os-type">Provider</label><select class="input" id="os-type">
+      <option value="webdav" ${type === "webdav" ? "selected" : ""}>WebDAV (Nextcloud, ownCloud, Apache/nginx WebDAV, Storage Box)</option>
+      <option value="s3" ${type === "s3" ? "selected" : ""}>S3-compatible (AWS S3, Backblaze B2, Cloudflare R2, MinIO)</option>
+      <option value="none" ${type === "none" || type === "" ? "selected" : ""}>Disabled</option>
+    </select></div>
+    <div id="os-webdav-fields" class="${type === "webdav" ? "" : "hidden"}">
+      <div class="field"><label for="os-url">WebDAV collection URL</label><input class="input mono" id="os-url" placeholder="https://cloud.example.com/remote.php/dav/files/alice/" value="${esc(o.type === "webdav" ? (o.url || "") : "")}" autocomplete="off" spellcheck="false"><div class="hint">Missing folders are created with MKCOL. HTTPS strongly recommended.</div></div>
+      <div class="form-grid"><div class="field"><label for="os-user">Username</label><input class="input" id="os-user" value="${esc(o.type === "webdav" ? (o.user || "") : "")}" autocomplete="off"></div>
+      <div class="field"><label for="os-pass">Password / app password</label><input class="input" id="os-pass" type="password" placeholder="${o.has_password ? "Saved — leave blank to keep" : ""}" autocomplete="new-password"></div></div>
+    </div>
+    <div id="os-s3-fields" class="${type === "s3" ? "" : "hidden"}">
+      <div class="field"><label for="os-endpoint">S3 endpoint URL</label><input class="input mono" id="os-endpoint" placeholder="https://s3.eu-central-1.amazonaws.com" value="${esc(o.type === "s3" ? (o.url || "") : "")}" autocomplete="off" spellcheck="false"></div>
+      <div class="form-grid">
+        <div class="field"><label for="os-bucket">Bucket</label><input class="input mono" id="os-bucket" value="${esc(o.type === "s3" ? (o.bucket || "") : "")}" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="os-region">Region</label><input class="input mono" id="os-region" value="${esc(o.type === "s3" ? (o.region || "us-east-1") : "us-east-1")}" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="os-access">Access key ID</label><input class="input mono" id="os-access" placeholder="${o.has_access_key ? "Saved — leave blank to keep" : ""}" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="os-secret">Secret access key</label><input class="input mono" id="os-secret" type="password" placeholder="${o.has_secret_key ? "Saved — leave blank to keep" : ""}" autocomplete="new-password"></div>
+      </div>
+    </div>
+    <div class="field"><label for="os-prefix">Remote folder / prefix</label><input class="input mono" id="os-prefix" value="${esc(o.prefix || "vpsdeck")}" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="os-encrypt" ${o.encrypt ? "checked" : ""}><span>Encrypt backups before upload (AES-256-GCM, scrypt key derivation)</span></label>
+      <div class="hint">Uploaded files get a <code>.enc</code> suffix; local copies stay unchanged. Keep the passphrase safe — it cannot be recovered.</div></div>
+    <div class="field"><label for="os-passphrase">Encryption passphrase</label><input class="input" id="os-passphrase" type="password" placeholder="${o.has_passphrase ? "Saved — leave blank to keep" : "Choose a strong passphrase"}" autocomplete="new-password">
+      ${o.has_passphrase ? `<label class="check" style="margin-top:6px"><input type="checkbox" id="os-clear-pass"><span>Clear saved passphrase (disables encryption)</span></label>` : ""}</div>
+  </form>`;
+  const m = openModal({
+    title: "Off-site backup destination",
+    sub: "Uploads run automatically after scheduled backups and from the Upload pending button",
+    size: "wide",
+    body,
+    footer: `<button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-primary" id="os-save">${icon("upload")}Save destination</button>`,
+  });
+  const q = (sel) => m.bodyEl.querySelector(sel);
+  const err = q("#offsite-error");
+  const typeSel = q("#os-type");
+  const syncType = () => {
+    q("#os-webdav-fields").classList.toggle("hidden", typeSel.value !== "webdav");
+    q("#os-s3-fields").classList.toggle("hidden", typeSel.value !== "s3");
+  };
+  typeSel.addEventListener("change", syncType);
+  const save = m.footerEl.querySelector("#os-save");
+  m.footerEl.querySelector("[data-cancel]").addEventListener("click", m.close);
+  save.addEventListener("click", async () => {
+    hideFormError(err);
+    const t = typeSel.value;
+    const payload = {
+      type: t, prefix: q("#os-prefix").value.trim(), encrypt: q("#os-encrypt").checked,
+      passphrase: q("#os-passphrase").value, clear_passphrase: Boolean(q("#os-clear-pass")?.checked),
+    };
+    if (t === "webdav") {
+      payload.url = q("#os-url").value.trim();
+      payload.user = q("#os-user").value.trim();
+      payload.password = q("#os-pass").value;
+      if (!payload.url) { showFormError(err, "Enter the WebDAV collection URL."); return; }
+    } else if (t === "s3") {
+      payload.url = q("#os-endpoint").value.trim();
+      payload.bucket = q("#os-bucket").value.trim();
+      payload.region = q("#os-region").value.trim();
+      payload.access_key = q("#os-access").value.trim();
+      payload.secret_key = q("#os-secret").value.trim();
+      if (!payload.url || !payload.bucket || !payload.region) { showFormError(err, "Enter the S3 endpoint, bucket and region."); return; }
+    }
+    if (payload.encrypt && !payload.passphrase && !(o.has_passphrase && !payload.clear_passphrase)) {
+      showFormError(err, "Enter an encryption passphrase."); return;
+    }
+    setBusy(save, true, "Saving…");
+    try {
+      await api("/backups/offsite", { method: "PUT", body: payload });
+      m.close();
+      toast(t === "none" ? "Off-site backups disabled." : "Off-site destination saved.");
+      await reload();
+    } catch (e) {
+      setBusy(save, false);
+      showFormError(err, e.message);
+    }
+  });
+}
+
+async function testOffsite(btn) {
+  setBusy(btn, true, "Testing…");
+  try {
+    const res = await api("/backups/offsite/test", { method: "POST", body: {} });
+    toast(res.message || "Test upload succeeded.");
+  } catch (e) {
+    toast(e.message || "Off-site test failed.", "error");
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+async function syncOffsite(btn) {
+  setBusy(btn, true, "Uploading…");
+  try {
+    const res = await api("/backups/offsite/run", { method: "POST", body: {} });
+    toast(res.message || `Uploaded ${res.uploaded} backup(s).`, res.failed ? "warn" : "success");
+    if (res.errors && res.errors.length) toast("Upload failures: " + res.errors.slice(0, 3).join("; "), "error");
+    await reload();
+  } catch (e) {
+    setBusy(btn, false);
+    toast(e.message || "Off-site upload failed.", "error");
+  }
+}
+
 function paint() {
   if (!viewEl) return;
   viewEl.querySelector("#backup-stats").innerHTML = statsHTML();
   viewEl.querySelector("#backup-schedule-area").innerHTML = scheduleHTML();
+  viewEl.querySelector("#backup-offsite-area").innerHTML = offsiteHTML();
   viewEl.querySelector("#backups-area").innerHTML = tableHTML();
 }
 
 async function reload() {
-  const [d, s] = await Promise.all([api("/backups"), api("/backups/schedule")]);
+  const [d, s, o] = await Promise.all([api("/backups"), api("/backups/schedule"), api("/backups/offsite")]);
   data = d;
   schedule = s;
+  offsite = o;
   paint();
 }
 
@@ -324,9 +461,10 @@ async function deleteBackup(b) {
 export async function render(view, query) {
   viewEl = view;
   openedNew = false;
-  const [d, s] = await Promise.all([api("/backups"), api("/backups/schedule")]);
+  const [d, s, o] = await Promise.all([api("/backups"), api("/backups/schedule"), api("/backups/offsite")]);
   data = d;
   schedule = s;
+  offsite = o;
   view.innerHTML = `
     <div class="page-head">
       <div><h1>Backups</h1><p class="page-sub">Local archives of panel state, website files and database dumps. Schedule automatic backups and download copies off the server.</p></div>
@@ -334,14 +472,18 @@ export async function render(view, query) {
     </div>
     <div class="count-strip three" id="backup-stats">${statsHTML()}</div>
     <div class="section" id="backup-schedule-area">${scheduleHTML()}</div>
+    <div class="section" id="backup-offsite-area">${offsiteHTML()}</div>
     <div class="section" id="backups-area">${tableHTML()}</div>
-    <div class="notice dns-info">${icon("info")}<div><strong>Restoring is manual.</strong> Database dumps are plain <code>.sql</code> files you can import with <code>mysql</code> or <code>psql</code>; website archives unpack into the site's document root; the panel snapshot can replace <code>vpsdeck.db</code> while the service is stopped. Backups are stored in <code>${esc(data.directory || "")}</code>.</div></div>`;
+    <div class="notice dns-info">${icon("info")}<div><strong>Website and database backups can be restored from the list above.</strong> A safety backup is created first. Panel snapshots are restored manually by stopping VPSDeck and replacing <code>vpsdeck.db</code>. Backups are stored in <code>${esc(data.directory || "")}</code>.</div></div>`;
   view.addEventListener("click", async (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.matches("[data-new-backup]")) { openBackupModal(); return; }
     if (btn.matches("[data-edit-schedule]")) { openScheduleModal(); return; }
     if (btn.matches("[data-run-schedule]")) { await runScheduleNow(btn); return; }
+    if (btn.matches("[data-edit-offsite]")) { openOffsiteModal(); return; }
+    if (btn.matches("[data-test-offsite]")) { await testOffsite(btn); return; }
+    if (btn.matches("[data-sync-offsite]")) { await syncOffsite(btn); return; }
     const find = (id) => (data.items || []).find((b) => String(b.id) === String(id));
     if (btn.matches("[data-download-backup]")) { const b = find(btn.dataset.downloadBackup); if (b) await downloadBackup(b, btn); return; }
     if (btn.matches("[data-restore-backup]")) { const b = find(btn.dataset.restoreBackup); if (b) await restoreBackup(b, btn); return; }

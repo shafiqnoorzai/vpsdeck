@@ -18,16 +18,18 @@ var ErrBackupBusy = errors.New("a backup is already running")
 
 // BackupRunResult describes one scheduled-backup set run.
 type BackupRunResult struct {
-	Trigger    string         `json:"trigger"`
-	StartedAt  int64          `json:"started_at"`
-	FinishedAt int64          `json:"finished_at"`
-	Status     string         `json:"status"`
-	Created    int            `json:"created"`
-	Failed     int            `json:"failed"`
-	Pruned     int            `json:"pruned"`
-	Detail     string         `json:"detail"`
-	Errors     []string       `json:"errors"`
-	Backups    []store.Backup `json:"backups"`
+	Trigger         string         `json:"trigger"`
+	StartedAt       int64          `json:"started_at"`
+	FinishedAt      int64          `json:"finished_at"`
+	Status          string         `json:"status"`
+	Created         int            `json:"created"`
+	Failed          int            `json:"failed"`
+	Pruned          int            `json:"pruned"`
+	OffsiteUploaded int            `json:"offsite_uploaded"`
+	OffsiteFailed   int            `json:"offsite_failed"`
+	Detail          string         `json:"detail"`
+	Errors          []string       `json:"errors"`
+	Backups         []store.Backup `json:"backups"`
 }
 
 func (s *Server) nowTime() time.Time {
@@ -314,16 +316,29 @@ func (s *Server) runBackupSet(ctx context.Context, sched store.BackupSchedule, t
 		}
 	}
 
+	// Off-site upload of the backups created in this run (when configured).
+	if cfg, _ := s.remoteBackupConfig(); cfg.Type != "" && len(res.Backups) > 0 {
+		uploaded, failed, uerrs := s.uploadOffsiteBatch(ctx, r, res.Backups)
+		res.OffsiteUploaded, res.OffsiteFailed = uploaded, failed
+		res.Errors = append(res.Errors, uerrs...)
+	}
+
 	finish := s.nowTime()
 	status := "success"
 	if res.Failed > 0 && res.Created == 0 {
 		status = "failed"
-	} else if res.Failed > 0 {
+	} else if res.Failed > 0 || res.OffsiteFailed > 0 {
 		status = "partial"
 	}
 	detail := fmt.Sprintf("Created %d backup%s (%s)", res.Created, map[bool]string{true: "", false: "s"}[res.Created == 1], trigger)
 	if res.Failed > 0 {
 		detail += fmt.Sprintf(", %d failed", res.Failed)
+	}
+	if res.OffsiteUploaded > 0 || res.OffsiteFailed > 0 {
+		detail += fmt.Sprintf(", off-site %d uploaded", res.OffsiteUploaded)
+		if res.OffsiteFailed > 0 {
+			detail += fmt.Sprintf(" (%d failed)", res.OffsiteFailed)
+		}
 	}
 	if res.Pruned > 0 {
 		detail += fmt.Sprintf(", pruned %d old", res.Pruned)

@@ -64,7 +64,7 @@ func (s *Store) UpdateBackupScheduleRunState(lastRunAt, lastFinishedAt int64, st
 
 // ListAutoBackupsBefore returns automatic backups created before cutoff.
 func (s *Store) ListAutoBackupsBefore(cutoff int64) ([]Backup, error) {
-	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,auto,created_at FROM backups WHERE auto = 1 AND created_at < ? ORDER BY id ASC`, cutoff)
+	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,auto,offsite_at,offsite_error,created_at FROM backups WHERE auto = 1 AND created_at < ? ORDER BY id ASC`, cutoff)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (s *Store) ListAutoBackupsBefore(cutoff int64) ([]Backup, error) {
 	for rows.Next() {
 		var b Backup
 		var auto int
-		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.CreatedAt); err != nil {
+		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.OffsiteAt, &b.OffsiteError, &b.CreatedAt); err != nil {
 			return nil, err
 		}
 		b.Auto = auto != 0

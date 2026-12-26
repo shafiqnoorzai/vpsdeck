@@ -159,7 +159,7 @@ func (s *Store) DeleteMailAlias(id int64) error {
 // ---------- Backups ----------
 
 func (s *Store) ListBackups() ([]Backup, error) {
-	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,auto,created_at FROM backups ORDER BY id DESC`)
+	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,auto,offsite_at,offsite_error,created_at FROM backups ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (s *Store) ListBackups() ([]Backup, error) {
 	for rows.Next() {
 		var b Backup
 		var auto int
-		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.CreatedAt); err != nil {
+		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.OffsiteAt, &b.OffsiteError, &b.CreatedAt); err != nil {
 			return nil, err
 		}
 		b.Auto = auto != 0
@@ -180,10 +180,16 @@ func (s *Store) ListBackups() ([]Backup, error) {
 func (s *Store) BackupByID(id int64) (Backup, error) {
 	var b Backup
 	var auto int
-	err := s.db.QueryRow(`SELECT id,kind,target,filename,size,status,auto,created_at FROM backups WHERE id = ?`, id).
-		Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.CreatedAt)
+	err := s.db.QueryRow(`SELECT id,kind,target,filename,size,status,auto,offsite_at,offsite_error,created_at FROM backups WHERE id = ?`, id).
+		Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.OffsiteAt, &b.OffsiteError, &b.CreatedAt)
 	b.Auto = auto != 0
 	return b, err
+}
+
+// MarkBackupOffsite records the result of an off-site upload for a backup.
+func (s *Store) MarkBackupOffsite(id int64, at int64, errText string) error {
+	_, err := s.db.Exec(`UPDATE backups SET offsite_at = ?, offsite_error = ? WHERE id = ?`, at, errText, id)
+	return err
 }
 
 func (s *Store) CreateBackup(b Backup) (Backup, error) {

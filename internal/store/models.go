@@ -119,14 +119,16 @@ type MailAlias struct {
 
 // Backup records one archive or database dump on local disk.
 type Backup struct {
-	ID        int64  `json:"id"`
-	Kind      string `json:"kind"` // panel, site, database
-	Target    string `json:"target"`
-	Filename  string `json:"filename"`
-	Size      int64  `json:"size"`
-	Status    string `json:"status"`
-	Auto      bool   `json:"auto"`
-	CreatedAt int64  `json:"created_at"`
+	ID           int64  `json:"id"`
+	Kind         string `json:"kind"` // panel, site, database
+	Target       string `json:"target"`
+	Filename     string `json:"filename"`
+	Size         int64  `json:"size"`
+	Status       string `json:"status"`
+	Auto         bool   `json:"auto"`
+	OffsiteAt    int64  `json:"offsite_at"`
+	OffsiteError string `json:"offsite_error,omitempty"`
+	CreatedAt    int64  `json:"created_at"`
 }
 
 // BackupSchedule stores the single automatic-backup schedule (row id = 1).

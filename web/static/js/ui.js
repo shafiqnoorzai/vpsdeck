@@ -451,6 +451,7 @@ const ACTION_LABELS = {
   "update.apply": "Updated VPSDeck",
   "backup.schedule": "Automatic backup",
   "backup.restore": "Restored backup",
+  "backup.offsite": "Off-site backup",
   "auth.2fa": "Two-factor authentication",
   "notifications.update": "Updated alert settings",
   "notifications.test": "Sent test notification",

@@ -225,6 +225,14 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("migrate users.%s: %w", col[0], err)
 		}
 	}
+	for _, col := range [][2]string{
+		{"offsite_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"offsite_error", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := s.ensureColumn("backups", col[0], col[1]); err != nil {
+			return fmt.Errorf("migrate backups.%s: %w", col[0], err)
+		}
+	}
 	return nil
 }
 
