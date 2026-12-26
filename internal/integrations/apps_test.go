@@ -39,7 +39,14 @@ func TestAppCatalogAndPHPSelection(t *testing.T) {
 		switch a.Kind {
 		case "php":
 			phpApps++
-			if a.SourceURL == "" || (a.ArchiveFormat != "tar.gz" && a.ArchiveFormat != "zip") || a.PHPVersionMin == "" || a.DBPrefix == "" {
+			if a.SourceURL == "" || a.PHPVersionMin == "" {
+				t.Errorf("php app %s missing source/php version: %+v", a.ID, a)
+			}
+			if a.ArchiveFormat == "php" {
+				if !a.NoAdmin || a.DBPrefix != "" {
+					t.Errorf("single-file php app %s metadata incomplete: %+v", a.ID, a)
+				}
+			} else if (a.ArchiveFormat != "tar.gz" && a.ArchiveFormat != "zip") || a.DBPrefix == "" {
 				t.Errorf("php app %s incomplete: %+v", a.ID, a)
 			}
 		case "compose":

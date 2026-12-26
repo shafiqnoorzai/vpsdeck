@@ -306,25 +306,45 @@ func (s *Server) installPHPApp(ctx context.Context, app integrations.AppDefiniti
 		}
 	}()
 
-	if err := integrations.ExtractArchive(archive, app.ArchiveFormat, root, app.ArchiveStrip); err != nil {
-		return rec, nil, appError(http.StatusUnprocessableEntity, "Could not unpack the %s archive: %v", app.Name, err)
-	}
 	uid, gid, err := wwwDataIDs()
 	if err != nil {
 		return rec, nil, err
 	}
-	if err := chownTree(root, uid, gid); err != nil {
-		return rec, nil, fmt.Errorf("set app file ownership: %w", err)
+	singleFile := app.ArchiveFormat == "php"
+	if singleFile {
+		data, rerr := os.ReadFile(archive)
+		if rerr != nil {
+			return rec, nil, rerr
+		}
+		head := data
+		if len(head) > 64 {
+			head = head[:64]
+		}
+		if !strings.HasPrefix(strings.TrimSpace(string(head)), "<?php") {
+			return rec, nil, appError(http.StatusUnprocessableEntity, "The %s download is not a PHP script.", app.Name)
+		}
+		if err := writeFileOwned(filepath.Join(root, "index.php"), data, 0o644, uid, gid); err != nil {
+			return rec, nil, fmt.Errorf("write index.php: %w", err)
+		}
+	} else {
+		if err := integrations.ExtractArchive(archive, app.ArchiveFormat, root, app.ArchiveStrip); err != nil {
+			return rec, nil, appError(http.StatusUnprocessableEntity, "Could not unpack the %s archive: %v", app.Name, err)
+		}
+		if err := chownTree(root, uid, gid); err != nil {
+			return rec, nil, fmt.Errorf("set app file ownership: %w", err)
+		}
 	}
 
-	dbName, dbUser, dbPass, err = newAppDatabaseCredentials(app)
-	if err != nil {
-		return rec, nil, err
+	if !singleFile {
+		dbName, dbUser, dbPass, err = newAppDatabaseCredentials(app)
+		if err != nil {
+			return rec, nil, err
+		}
+		if err := s.db.CreateDatabase(ctx, "mysql", dbName, dbUser, dbPass, false); err != nil {
+			return rec, nil, appError(http.StatusInternalServerError, "Could not create the app database: %v", err)
+		}
+		dbCreated = true
 	}
-	if err := s.db.CreateDatabase(ctx, "mysql", dbName, dbUser, dbPass, false); err != nil {
-		return rec, nil, appError(http.StatusInternalServerError, "Could not create the app database: %v", err)
-	}
-	dbCreated = true
 
 	// Bring the site up before running installers that need HTTP (SMF's web
 	// installer runs against the live HTTPS site). Rollback removes it on failure.
@@ -345,39 +365,51 @@ func (s *Server) installPHPApp(ctx context.Context, app integrations.AppDefiniti
 		return rec, nil, appError(http.StatusBadRequest, "%s", err.Error())
 	}
 
-	switch app.ID {
-	case "wordpress":
-		err = s.installWordPress(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	case "phpbb":
-		err = s.installPhpBB(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	case "flarum":
-		err = s.installFlarum(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	case "smf":
-		err = s.installSMF(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
-	default:
-		err = fmt.Errorf("no PHP installer for %s", app.ID)
-	}
-	if err != nil {
-		return rec, nil, err
+	if !singleFile {
+		switch app.ID {
+		case "wordpress":
+			err = s.installWordPress(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+		case "phpbb":
+			err = s.installPhpBB(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+		case "flarum":
+			err = s.installFlarum(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+		case "smf":
+			err = s.installSMF(ctx, root, domain, title, adminUser, adminEmail, adminPass, dbName, dbUser, dbPass, phpVersion, tmpDir, uid, gid)
+		default:
+			err = fmt.Errorf("no PHP installer for %s", app.ID)
+		}
+		if err != nil {
+			return rec, nil, err
+		}
 	}
 
+	installAdmin := adminUser
+	detail := fmt.Sprintf("PHP %s · database %s", phpVersion, dbName)
+	if singleFile {
+		installAdmin = ""
+		detail = fmt.Sprintf("Single-file PHP app · PHP %s", phpVersion)
+	}
 	install := store.AppInstall{
 		AppID: app.ID, AppName: app.Name, Domain: domain, SiteID: site.ID, RootPath: root,
-		DBName: dbName, DBUser: dbUser, AdminUser: adminUser, AdminPath: app.AdminPath,
-		Status: "installed", Detail: fmt.Sprintf("PHP %s · database %s", phpVersion, dbName),
+		DBName: dbName, DBUser: dbUser, AdminUser: installAdmin, AdminPath: app.AdminPath,
+		Status: "installed", Detail: detail,
 	}
 	saved, err := s.store.CreateAppInstall(install)
 	if err != nil {
 		return rec, nil, fmt.Errorf("save app record: %w", err)
 	}
 	committed = true
-	creds = []integrations.AppCredential{
-		{Label: app.AdminLabel + " URL", Value: "https://" + domain + app.AdminPath},
-		{Label: "Admin username", Value: adminUser},
-		{Label: "Admin password", Value: adminPass},
-		{Label: "Database name", Value: dbName},
-		{Label: "Database user", Value: dbUser},
-		{Label: "Database password", Value: dbPass},
+	if singleFile {
+		creds = []integrations.AppCredential{{Label: app.AdminLabel + " URL", Value: "https://" + domain + app.AdminPath}}
+	} else {
+		creds = []integrations.AppCredential{
+			{Label: app.AdminLabel + " URL", Value: "https://" + domain + app.AdminPath},
+			{Label: "Admin username", Value: adminUser},
+			{Label: "Admin password", Value: adminPass},
+			{Label: "Database name", Value: dbName},
+			{Label: "Database user", Value: dbUser},
+			{Label: "Database password", Value: dbPass},
+		}
 	}
 	return saved, creds, nil
 }

@@ -43,6 +43,7 @@ type AppDefinition struct {
 	Glyph         string   `json:"glyph"`
 	Accent        string   `json:"accent"`
 	PHPVersionMin string   `json:"php_min,omitempty"`
+	NoAdmin       bool     `json:"no_admin,omitempty"`
 	SourceURL     string   `json:"-"`
 	ArchiveFormat string   `json:"-"`
 	ArchiveStrip  int      `json:"-"`
@@ -95,6 +96,16 @@ func AppCatalog() []AppDefinition {
 			Category:    "Forums", Kind: "php", Version: "2.1.8", Runtime: "PHP 8.1+ · MariaDB",
 			Requirements: "PHP 8.1 or newer · MariaDB", AdminPath: "/index.php?action=admin", AdminLabel: "SMF admin",
 			PHPVersionMin: "8.1", SourceURL: "https://github.com/SimpleMachines/SMF/archive/refs/tags/v2.1.8.tar.gz", ArchiveFormat: "tar.gz", ArchiveStrip: 1, DBPrefix: "smf",
+		},
+		{
+			ID: "adminer", Name: "Adminer", Glyph: "A", Accent: "#d94f3d",
+			Tagline:     "Single-file database manager for MySQL, MariaDB and PostgreSQL",
+			Description: "Adminer 6.3.4 in one PHP file: browse tables, run SQL, edit rows, import and export dumps. Installed as index.php in a secure PHP site; log in with your database username and password (server localhost).",
+			Category:    "Databases", Kind: "php", Version: "6.3.4", Runtime: "PHP 8.1+ · MySQL / MariaDB / PostgreSQL",
+			Requirements: "PHP 8.1 or newer", AdminPath: "/", AdminLabel: "Open Adminer",
+			SetupHint:     "Log in with your database server credentials: System MySQL or PostgreSQL, Server localhost, plus the database username/password.",
+			PHPVersionMin: "8.1", NoAdmin: true,
+			SourceURL: "https://github.com/vrana/adminer/releases/download/v6.3.4/adminer-6.3.4.php", ArchiveFormat: "php", ArchiveStrip: 0,
 		},
 		{
 			ID: "roundcube", Name: "Roundcube", Glyph: "R", Accent: "#37beff",

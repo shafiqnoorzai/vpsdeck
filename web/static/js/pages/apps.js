@@ -146,16 +146,17 @@ function renderInstalled() {
 
 function modalFieldsHTML(app, compatible) {
   const isPHP = app.kind === "php";
+  const hideAdmin = Boolean(app.no_admin);
   const phpOptions = compatible.map((v) => `<option value="${esc(v)}" ${v === compatible[compatible.length - 1] ? "selected" : ""}>PHP ${esc(v)} (FPM running)</option>`).join("");
   const phpField = isPHP ? `<div class="field"><label for="af-php">PHP-FPM version</label><select class="input" id="af-php">${phpOptions || `<option value="">No compatible PHP-FPM</option>`}</select><div class="hint">Detected sockets: <code>${esc((phpInfo.socket_dir || "/run/php") + "/php<version>-fpm.sock")}</code></div></div>` : "";
-  const emailField = (isPHP || app.id === "gitea")
+  const emailField = (!hideAdmin && (isPHP || app.id === "gitea"))
     ? `<div class="field ${isPHP ? "" : "span-2"}"><label for="af-email">Admin email</label><input class="input" id="af-email" type="email" placeholder="admin@${esc(app.id)}.example.com" autocomplete="off" spellcheck="false"><div class="hint">Leave blank to use <code>admin@&lt;domain&gt;</code>.</div></div>`
     : "";
-  const adminFields = isPHP
+  const adminFields = hideAdmin ? "" : (isPHP
     ? `<div class="field"><label for="af-user">Admin username</label><input class="input mono" id="af-user" value="admin" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off"><div class="hint">Lowercase letters, digits, dots, dashes or underscores.</div></div>
        ${emailField}
        <div class="field span-2"><label for="af-password">Admin password</label><input class="input mono" id="af-password" type="text" placeholder="Leave blank to generate a strong password" autocomplete="off" spellcheck="false" autocapitalize="off"><div class="hint">Shown once after installation. VPSDeck never stores the app admin password.</div></div>`
-    : emailField;
+    : emailField);
   return `<form id="af-form" novalidate>
       <div class="form-error" id="af-error" role="alert"></div>
       <div class="form-grid">
@@ -169,6 +170,7 @@ function modalFieldsHTML(app, compatible) {
 
 function installNote(app) {
   if (app.kind === "php") {
+    if (app.no_admin) return `VPSDeck downloads the official single-file ${esc(app.name)} script into a new PHP site at <code>https://&lt;domain&gt;</code> with automatic HTTPS.${app.setup_hint ? " " + esc(app.setup_hint) : ""}`;
     return `VPSDeck downloads the official ${esc(app.name)} archive, creates a dedicated MariaDB database, writes the configuration and runs the installer to create your admin account. The site is published at <code>https://&lt;domain&gt;</code> with automatic HTTPS. This usually takes 10–60 seconds.`;
   }
   const hint = app.setup_hint ? ` ${esc(app.setup_hint)}` : "";
@@ -212,9 +214,11 @@ async function openInstallModal(app) {
     };
     if (isPHP) {
       payload.php_version = q("#af-php").value;
-      payload.admin_user = (q("#af-user").value || "").trim().toLowerCase();
-      payload.admin_email = (q("#af-email")?.value || "").trim();
-      payload.admin_password = q("#af-password").value || "";
+      if (!app.no_admin) {
+        payload.admin_user = (q("#af-user").value || "").trim().toLowerCase();
+        payload.admin_email = (q("#af-email")?.value || "").trim();
+        payload.admin_password = q("#af-password").value || "";
+      }
       if (!payload.php_version) { showFormError(err, "Choose a PHP-FPM version."); return; }
     } else if (q("#af-email")) {
       payload.admin_email = (q("#af-email").value || "").trim();
@@ -232,7 +236,9 @@ async function openInstallModal(app) {
       </div>`;
       showCredentials({
         title: `${app.name} installed`,
-        sub: `${app.name} is live at ${esc(res.url)}. Save these details now — the password or token is shown only once.`,
+        sub: app.no_admin
+          ? `${app.name} is live at ${esc(res.url)}.${app.setup_hint ? " " + esc(app.setup_hint) : ""}`
+          : `${app.name} is live at ${esc(res.url)}. Save these details now — the password or token is shown only once.`,
         rows,
         extra,
         note: isPHP
