@@ -17,6 +17,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shafiqnoorzai/vpsdeck/internal/config"
@@ -58,6 +59,10 @@ type Server struct {
 	updateCacheMu sync.Mutex
 	updateCache   *integrations.UpdateInfo
 	updateCacheAt time.Time
+
+	backupRunMu sync.Mutex
+	backupBusy  atomic.Bool
+	clock       func() time.Time
 
 	mux    *http.ServeMux
 	static fs.FS
@@ -198,6 +203,10 @@ func (s *Server) routes() {
 	m.Handle("POST /api/files/upload-url", s.auth(http.HandlerFunc(s.handleFileUploadURL)))
 	m.Handle("POST /api/files/extract", s.auth(http.HandlerFunc(s.handleFileExtract)))
 	m.Handle("GET /api/files/download", s.auth(http.HandlerFunc(s.handleFileDownload)))
+
+	m.Handle("GET /api/backups/schedule", s.auth(http.HandlerFunc(s.handleGetBackupSchedule)))
+	m.Handle("PUT /api/backups/schedule", s.auth(http.HandlerFunc(s.handleUpdateBackupSchedule)))
+	m.Handle("POST /api/backups/schedule/run", s.auth(http.HandlerFunc(s.handleRunBackupScheduleNow)))
 
 	m.HandleFunc("/", s.handleStatic)
 }

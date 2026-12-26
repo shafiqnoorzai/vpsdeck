@@ -4,6 +4,7 @@ import {
 } from "../ui.js";
 
 let data = null;
+let schedule = null;
 let viewEl = null;
 let openedNew = false;
 
@@ -38,7 +39,7 @@ function tableHTML() {
       const meta = KIND_META[b.kind] || { label: b.kind, tile: "tile-panel", icon: "archive" };
       return `<tr>
         <td><div class="cell-main"><span class="tile ${meta.tile}">${icon(meta.icon)}</span><div class="cell-text"><span class="cell-title mono">${esc(b.filename)}</span><span class="cell-sub">${esc(b.target || meta.label)}</span></div></div></td>
-        <td><span class="badge ${b.kind === "database" ? "badge-amber" : b.kind === "site" ? "badge-violet" : "badge-teal"}">${esc(meta.label)}</span></td>
+        <td><div class="row wrap" style="gap:4px"><span class="badge ${b.kind === "database" ? "badge-amber" : b.kind === "site" ? "badge-violet" : "badge-teal"}">${esc(meta.label)}</span>${b.auto ? `<span class="badge badge-blue" title="Created by the automatic backup schedule">Auto</span>` : ""}</div></td>
         <td><span class="mono">${esc(fmtBytes(b.size))}</span></td>
         <td><span class="muted nowrap">${esc(fmtDateTime(b.created_at))}</span></td>
         <td><div class="row-actions">
@@ -50,15 +51,165 @@ function tableHTML() {
   </table></div></div>`;
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function scheduleSummary(s) {
+  const hm = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
+  return s.frequency === "weekly" ? `Weekly on ${WEEKDAYS[s.weekday] || "Monday"} at ${hm}` : `Daily at ${hm}`;
+}
+
+function scheduleHTML() {
+  const s = schedule;
+  if (!s) return "";
+  const scopes = [];
+  if (s.include_panel) scopes.push("Panel state");
+  if (s.include_sites) scopes.push("Websites");
+  if (s.include_databases) scopes.push("Databases");
+  let lastBadgeHTML = "";
+  if (s.last_status) {
+    const cls = s.last_status === "success" ? "badge-green" : s.last_status === "partial" ? "badge-amber" : s.last_status === "running" ? "badge-blue" : "badge-red";
+    lastBadgeHTML = `<span class="badge ${cls}">${esc(s.last_status)}</span>`;
+  }
+  const neverRun = !s.last_finished_at && !s.last_status;
+  const nextText = s.enabled
+    ? (s.running ? "Running now…" : (s.due ? "Due now — will start shortly" : `Next run: ${esc(fmtDateTime(s.next_run_at))}`))
+    : "Enable a schedule to run backups automatically.";
+  return `<section class="panel backup-sched-panel" id="backup-schedule">
+    <div class="panel-head">
+      <div class="panel-title-row"><div class="panel-title">Automatic backups</div><div class="panel-sub">Scheduled local backups with automatic retention</div></div>
+      <span class="badge ${s.enabled ? "badge-green" : "badge-amber"}">${s.enabled ? "Enabled" : "Disabled"}</span>
+    </div>
+    <div class="panel-body">
+      <div class="backup-sched-grid">
+        <div><span class="backup-sched-label">Schedule</span><b>${s.enabled ? esc(scheduleSummary(s)) : "Not scheduled"}</b><span>${nextText}</span></div>
+        <div><span class="backup-sched-label">Retention</span><b>${esc(String(s.keep_days))} day${s.keep_days === 1 ? "" : "s"}</b><span>Older automatic backups are deleted after each run. Manual backups are never pruned.</span></div>
+        <div><span class="backup-sched-label">Last run</span><b>${neverRun ? "Never run" : `${esc(fmtDateTime(s.last_run_at))} ${lastBadgeHTML}`}</b><span>${neverRun ? "No scheduled run has finished yet." : (s.last_detail ? esc(s.last_detail) : "Last run finished.")}</span></div>
+      </div>
+      <div class="row wrap" style="margin-top:12px;gap:6px">
+        <span class="form-note">Includes:</span>${scopes.map((x) => `<span class="badge badge-teal">${esc(x)}</span>`).join("") || `<span class="badge badge-amber">Nothing selected</span>`}
+        <span class="form-note" style="margin-left:auto">Times use ${esc(s.timezone || "server local time")}</span>
+      </div>
+      <div class="row wrap" style="margin-top:14px;gap:8px">
+        <button type="button" class="btn btn-sm btn-primary" data-edit-schedule>${icon("clock")}Configure schedule</button>
+        <button type="button" class="btn btn-sm" data-run-schedule ${s.running ? "disabled" : ""}>${icon("play")}Run now</button>
+        ${s.running ? `<span class="form-note">${icon("refresh")} A backup run is in progress…</span>` : `<span class="form-note">“Run now” executes the selected scopes immediately and applies retention.</span>`}
+      </div>
+    </div>
+  </section>`;
+}
+
 function paint() {
   if (!viewEl) return;
   viewEl.querySelector("#backup-stats").innerHTML = statsHTML();
+  viewEl.querySelector("#backup-schedule-area").innerHTML = scheduleHTML();
   viewEl.querySelector("#backups-area").innerHTML = tableHTML();
 }
 
 async function reload() {
-  data = await api("/backups");
+  const [d, s] = await Promise.all([api("/backups"), api("/backups/schedule")]);
+  data = d;
+  schedule = s;
   paint();
+}
+
+function parseTimeValue(v) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || ""));
+  if (!m) return null;
+  return { hour: Number(m[1]), minute: Number(m[2]) };
+}
+
+function openScheduleModal() {
+  const s = schedule || { enabled: false, frequency: "daily", weekday: 1, hour: 3, minute: 0, keep_days: 7, include_panel: true, include_sites: true, include_databases: true };
+  const timeVal = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
+  const weekdayOpts = [1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}" ${s.weekday === d ? "selected" : ""}>${WEEKDAYS[d]}</option>`).join("");
+  const body = `<form id="schedule-form" novalidate>
+    <div class="form-error" id="schedule-error" role="alert"></div>
+    <div class="notice" style="margin-bottom:14px">${icon("info")}<div>Backups are written locally under <code>${esc(data.directory || "the panel data directory")}</code> and appear in the list below. Download important backups off the server; retention only prunes <strong>automatic</strong> backups.</div></div>
+    <div class="field"><label class="check" style="font-weight:600"><input type="checkbox" id="sc-enabled" ${s.enabled ? "checked" : ""}><span>Enable automatic backups</span></label></div>
+    <div class="form-grid" style="margin-top:14px">
+      <div class="field"><label for="sc-frequency">Frequency</label><select class="input" id="sc-frequency"><option value="daily" ${s.frequency !== "weekly" ? "selected" : ""}>Daily</option><option value="weekly" ${s.frequency === "weekly" ? "selected" : ""}>Weekly</option></select></div>
+      <div class="field ${s.frequency === "weekly" ? "" : "hidden"}" id="sc-weekday-field"><label for="sc-weekday">Day of week</label><select class="input" id="sc-weekday">${weekdayOpts}</select></div>
+      <div class="field"><label for="sc-time">Time</label><input class="input mono" id="sc-time" type="time" value="${esc(timeVal)}" required><div class="hint">Uses ${esc(s.timezone || "server local time")}.</div></div>
+      <div class="field"><label for="sc-keep">Keep automatic backups for</label><div class="row" style="gap:8px"><input class="input mono" id="sc-keep" type="number" min="1" max="365" step="1" value="${esc(String(s.keep_days || 7))}" style="max-width:110px"><span class="form-note" style="align-self:center">days (1–365)</span></div><div class="hint">Older automatic backups are deleted after each run. Manual backups are kept.</div></div>
+      <div class="field span-2"><span class="field-label">What to back up</span>
+        <div class="row wrap" style="gap:16px;margin-top:6px">
+          <label class="check"><input type="checkbox" id="sc-panel" ${s.include_panel ? "checked" : ""}><span>Panel state (SQLite database)</span></label>
+          <label class="check"><input type="checkbox" id="sc-sites" ${s.include_sites ? "checked" : ""}><span>Website files (static &amp; PHP roots)</span></label>
+          <label class="check"><input type="checkbox" id="sc-dbs" ${s.include_databases ? "checked" : ""}><span>Database dumps (MariaDB &amp; PostgreSQL)</span></label>
+        </div>
+        <div class="hint">Each matching item becomes its own archive or dump in the list below.</div>
+      </div>
+    </div>
+  </form>`;
+  const m = openModal({
+    title: "Automatic backup schedule",
+    sub: "Choose when VPSDeck runs backups and how long to keep automatic copies",
+    size: "wide",
+    body,
+    footer: `<button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-primary" id="sc-save">${icon("save")}Save schedule</button>`,
+  });
+  const q = (id) => m.bodyEl.querySelector(id);
+  const err = q("#schedule-error");
+  const save = m.footerEl.querySelector("#sc-save");
+  const freq = q("#sc-frequency");
+  freq.addEventListener("change", () => { q("#sc-weekday-field").classList.toggle("hidden", freq.value !== "weekly"); });
+  m.footerEl.querySelector("[data-cancel]").addEventListener("click", m.close);
+  save.addEventListener("click", async () => {
+    hideFormError(err);
+    const tm = parseTimeValue(q("#sc-time").value);
+    if (!tm) { showFormError(err, "Enter a valid time in HH:MM format."); q("#sc-time").focus(); return; }
+    const keepDays = Number(q("#sc-keep").value);
+    if (!Number.isInteger(keepDays) || keepDays < 1 || keepDays > 365) { showFormError(err, "Retention must be a whole number between 1 and 365 days."); q("#sc-keep").focus(); return; }
+    const payload = {
+      enabled: q("#sc-enabled").checked,
+      frequency: freq.value,
+      weekday: Number(q("#sc-weekday").value),
+      hour: tm.hour, minute: tm.minute, keep_days: keepDays,
+      include_panel: q("#sc-panel").checked,
+      include_sites: q("#sc-sites").checked,
+      include_databases: q("#sc-dbs").checked,
+    };
+    if (!payload.include_panel && !payload.include_sites && !payload.include_databases) {
+      showFormError(err, "Choose at least one item to back up.");
+      return;
+    }
+    setBusy(save, true, "Saving…");
+    try {
+      await api("/backups/schedule", { method: "PUT", body: payload });
+      m.close();
+      toast(payload.enabled ? `Automatic backups enabled — ${scheduleSummary(payload)}.` : "Automatic backups disabled.");
+      await reload();
+    } catch (e) {
+      setBusy(save, false);
+      showFormError(err, e.message);
+    }
+  });
+}
+
+async function runScheduleNow(btn) {
+  const s = schedule || {};
+  const scopes = [];
+  if (s.include_panel) scopes.push("panel state");
+  if (s.include_sites) scopes.push("websites");
+  if (s.include_databases) scopes.push("databases");
+  const ok = await confirmDialog({
+    title: "Run scheduled backup set now?",
+    message: `Create backups now for: <strong>${esc(scopes.join(", ") || "panel state")}</strong>? Existing automatic backups older than ${esc(String(s.keep_days || 7))} days will be pruned. This can take a few moments.`,
+    confirmText: "Run backups now",
+  });
+  if (!ok) return;
+  setBusy(btn, true, "Running backups…");
+  try {
+    const res = await api("/backups/schedule/run", { method: "POST", body: {} });
+    const msg = res.detail || `Created ${res.created} backup(s).`;
+    toast(msg, res.failed > 0 ? "warn" : "success");
+    if (res.errors && res.errors.length) toast("Some backups failed: " + res.errors.slice(0, 3).join("; "), "error");
+    await reload();
+  } catch (e) {
+    setBusy(btn, false);
+    toast(e.message || "Backup run failed.", "error");
+  }
 }
 
 async function openBackupModal() {
@@ -149,19 +300,24 @@ async function deleteBackup(b) {
 export async function render(view, query) {
   viewEl = view;
   openedNew = false;
-  data = await api("/backups");
+  const [d, s] = await Promise.all([api("/backups"), api("/backups/schedule")]);
+  data = d;
+  schedule = s;
   view.innerHTML = `
     <div class="page-head">
-      <div><h1>Backups</h1><p class="page-sub">Local archives of panel state, website files and database dumps. Download them to keep a copy off the server.</p></div>
+      <div><h1>Backups</h1><p class="page-sub">Local archives of panel state, website files and database dumps. Schedule automatic backups and download copies off the server.</p></div>
       <div class="page-actions"><button type="button" class="btn btn-primary" data-new-backup>${icon("plus")}Create backup</button></div>
     </div>
     <div class="count-strip three" id="backup-stats">${statsHTML()}</div>
+    <div class="section" id="backup-schedule-area">${scheduleHTML()}</div>
     <div class="section" id="backups-area">${tableHTML()}</div>
     <div class="notice dns-info">${icon("info")}<div><strong>Restoring is manual.</strong> Database dumps are plain <code>.sql</code> files you can import with <code>mysql</code> or <code>psql</code>; website archives unpack into the site's document root; the panel snapshot can replace <code>vpsdeck.db</code> while the service is stopped. Backups are stored in <code>${esc(data.directory || "")}</code>.</div></div>`;
   view.addEventListener("click", async (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.matches("[data-new-backup]")) { openBackupModal(); return; }
+    if (btn.matches("[data-edit-schedule]")) { openScheduleModal(); return; }
+    if (btn.matches("[data-run-schedule]")) { await runScheduleNow(btn); return; }
     const find = (id) => (data.items || []).find((b) => String(b.id) === String(id));
     if (btn.matches("[data-download-backup]")) { const b = find(btn.dataset.downloadBackup); if (b) await downloadBackup(b, btn); return; }
     if (btn.matches("[data-delete-backup]")) { const b = find(btn.dataset.deleteBackup); if (b) await deleteBackup(b); return; }

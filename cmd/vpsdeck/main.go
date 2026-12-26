@@ -68,6 +68,9 @@ func runServe() {
 	go metrics.Run(ctx, 5*time.Second)
 
 	srv := panel.New(cfg, st, system.LocalRunner{}, metrics)
+	if !cfg.DryRun {
+		srv.StartBackupScheduler(ctx)
+	}
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           srv.Handler(),

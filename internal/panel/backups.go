@@ -54,7 +54,7 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Kind {
 	case "panel":
-		b, err := s.createPanelBackup(r)
+		b, err := s.createPanelBackup(false)
 		if err != nil {
 			s.audit(r, "backup.create", "panel", "failed", err.Error())
 			s.fail(w, http.StatusInternalServerError, err.Error())
@@ -72,7 +72,7 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, http.StatusBadRequest, "Reverse-proxy sites have no files to back up.")
 			return
 		}
-		b, err := s.createSiteBackup(r, site)
+		b, err := s.createSiteBackup(site, false)
 		if err != nil {
 			s.audit(r, "backup.create", site.Domain, "failed", err.Error())
 			s.fail(w, http.StatusInternalServerError, err.Error())
@@ -85,7 +85,7 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) createPanelBackup(r *http.Request) (store.Backup, error) {
+func (s *Server) createPanelBackup(auto bool) (store.Backup, error) {
 	dir := s.backupsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return store.Backup{}, fmt.Errorf("create backup directory: %w", err)
@@ -161,14 +161,14 @@ func (s *Server) createPanelBackup(r *http.Request) (store.Backup, error) {
 	if info != nil {
 		size = info.Size()
 	}
-	b, err := s.store.CreateBackup(store.Backup{Kind: "panel", Target: "panel state", Filename: filename, Size: size, Status: "ready"})
+	b, err := s.store.CreateBackup(store.Backup{Kind: "panel", Target: "panel state", Filename: filename, Size: size, Status: "ready", Auto: auto})
 	if err != nil {
 		return store.Backup{}, fmt.Errorf("backup written, but the record could not be saved: %w", err)
 	}
 	return b, nil
 }
 
-func (s *Server) createSiteBackup(r *http.Request, site store.Site) (store.Backup, error) {
+func (s *Server) createSiteBackup(site store.Site, auto bool) (store.Backup, error) {
 	if _, err := os.Stat(site.RootPath); err != nil {
 		return store.Backup{}, fmt.Errorf("site root %s is not readable: %v", site.RootPath, err)
 	}
@@ -254,7 +254,7 @@ func (s *Server) createSiteBackup(r *http.Request, site store.Site) (store.Backu
 	if info != nil {
 		size = info.Size()
 	}
-	b, err := s.store.CreateBackup(store.Backup{Kind: "site", Target: site.Domain, Filename: filename, Size: size, Status: "ready"})
+	b, err := s.store.CreateBackup(store.Backup{Kind: "site", Target: site.Domain, Filename: filename, Size: size, Status: "ready", Auto: auto})
 	if err != nil {
 		return store.Backup{}, fmt.Errorf("backup written, but the record could not be saved: %w", err)
 	}

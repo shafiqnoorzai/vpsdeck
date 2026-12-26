@@ -173,13 +173,59 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS backup_schedule (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			enabled INTEGER NOT NULL DEFAULT 0,
+			frequency TEXT NOT NULL DEFAULT 'daily',
+			weekday INTEGER NOT NULL DEFAULT 1,
+			hour INTEGER NOT NULL DEFAULT 3,
+			minute INTEGER NOT NULL DEFAULT 0,
+			keep_days INTEGER NOT NULL DEFAULT 7,
+			include_panel INTEGER NOT NULL DEFAULT 1,
+			include_sites INTEGER NOT NULL DEFAULT 1,
+			include_databases INTEGER NOT NULL DEFAULT 1,
+			last_run_at INTEGER NOT NULL DEFAULT 0,
+			last_finished_at INTEGER NOT NULL DEFAULT 0,
+			last_status TEXT NOT NULL DEFAULT '',
+			last_detail TEXT NOT NULL DEFAULT '',
+			updated_at INTEGER NOT NULL DEFAULT 0
+		)`,
 	}
 	for _, stmt := range schema {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
+	// Additive migration for databases created before scheduled backups.
+	if err := s.ensureColumn("backups", "auto", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("migrate backups.auto: %w", err)
+	}
 	return nil
+}
+
+func (s *Store) ensureColumn(table, column, definition string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + definition)
+	return err
 }
 
 func now() int64 { return time.Now().Unix() }

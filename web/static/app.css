@@ -895,6 +895,13 @@ html[data-theme="dark"] .fm-crumb { color: var(--teal-bright); }
 .up-act .icon { width: 13px; height: 13px; }
 
 /* ---------- control panel updates ---------- */
+.backup-sched-panel .panel-body { padding-top: 14px; padding-bottom: 15px; }
+.backup-sched-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.backup-sched-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.backup-sched-label { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.07em; color: var(--faint); }
+.backup-sched-grid b { font-size: 13.5px; font-weight: 650; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.backup-sched-grid span:not(.backup-sched-label):not(.badge) { font-size: 12px; color: var(--muted); line-height: 1.45; }
+#backup-schedule-area { margin-bottom: 18px; }
 .update-row { display: flex; align-items: flex-start; gap: 10px; }
 .update-row .status-dot { margin-top: 4px; }
 .update-row > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -950,6 +957,7 @@ html[data-theme="dark"] .app-domain-link { color: var(--teal-bright); }
 @media (max-width: 1080px) {
   .content { padding: 20px 22px 46px; }
   .topbar { padding: 0 22px; }
+  .backup-sched-grid { grid-template-columns: 1fr; gap: 11px; }
   .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fm-layout { grid-template-columns: minmax(0, 1fr); }
   .fm-root-list { flex-direction: row; overflow-x: auto; max-height: none; padding: 10px; }

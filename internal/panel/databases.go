@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
@@ -175,7 +176,7 @@ func (s *Server) handleBackupDatabase(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusBadRequest, "Unknown database engine.")
 		return
 	}
-	b, err := s.createDatabaseBackup(r, engine, name)
+	b, err := s.createDatabaseBackup(r.Context(), engine, name, false)
 	if err != nil {
 		s.audit(r, "backup.create", engine+"/"+name, "failed", err.Error())
 		s.fail(w, http.StatusBadRequest, err.Error())
@@ -185,19 +186,19 @@ func (s *Server) handleBackupDatabase(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"backup": b, "message": "Database dump created. Download it from Backups."})
 }
 
-func (s *Server) createDatabaseBackup(r *http.Request, engine, database string) (store.Backup, error) {
+func (s *Server) createDatabaseBackup(ctx context.Context, engine, database string, auto bool) (store.Backup, error) {
 	dir := s.backupsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return store.Backup{}, err
 	}
 	filename := uniqueBackupName(dir, fmt.Sprintf("db-%s-%s-%s", engine, database, time.Now().UTC().Format("20060102-150405")), ".sql")
 	path := filepath.Join(dir, filename)
-	size, err := s.db.DumpDatabase(r.Context(), engine, database, path)
+	size, err := s.db.DumpDatabase(ctx, engine, database, path)
 	if err != nil {
 		_ = os.Remove(path)
 		return store.Backup{}, err
 	}
-	b, err := s.store.CreateBackup(store.Backup{Kind: "database", Target: engine + "/" + database, Filename: filename, Size: size, Status: "ready"})
+	b, err := s.store.CreateBackup(store.Backup{Kind: "database", Target: engine + "/" + database, Filename: filename, Size: size, Status: "ready", Auto: auto})
 	if err != nil {
 		return store.Backup{}, fmt.Errorf("dump written, but the record could not be saved: %w", err)
 	}

@@ -105,6 +105,8 @@ More screenshots: [server](docs/screenshots/server.png), [SQL console](docs/scre
 - **Website files:** `.tar.gz` of a static/PHP document root.
 - **Database dumps:** `.sql` from MariaDB/MySQL or PostgreSQL.
 - Download or delete from the browser; backups live in `<data>/backups` with mode `0600`.
+- **Automatic backups:** schedule a daily or weekly run at a server-local time, pick any combination of panel state, website files and database dumps, and keep automatic backups for 1–365 days (retention prunes only `Auto` backups; manual backups are kept). A background scheduler checks every 30 seconds, catches up missed slots after downtime, avoids overlapping runs and shows next/last-run status on the Backups page. **Run now** executes the saved backup set immediately.
+- Scheduled backups are labelled `Auto` in the list and audited as `backup.schedule`; backups remain local, so download anything critical off the server.
 
 ### Control panel updates
 - The dashboard has a **VPSDeck updates** panel that checks the latest GitHub release and shows either "vX is up to date" or an **Update to vY** button, plus a link to the release notes.
@@ -147,7 +149,7 @@ Then open the panel URL and create the administrator account. Setup only works o
 | --- | --- |
 | `VPSDECK_DOMAIN` | Panel FQDN for Caddy HTTPS reverse proxy |
 | `VPSDECK_ACME_EMAIL` | ACME account email for that site |
-| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.5.1`); `latest` follows GitHub's newest release |
+| `VPSDECK_VERSION` | `latest` | Release tag or version to download (for example `0.6.0`); `latest` follows GitHub's newest release |
 | `VPSDECK_BIN` | Install this local binary instead of downloading |
 | `VPSDECK_SKIP_DOCKER=1` | Skip Docker / Compose packages |
 | `VPSDECK_SKIP_PHP=1` | Skip PHP-FPM and common PHP extensions |
@@ -298,7 +300,7 @@ All `/api/*` endpoints except auth bootstrap require a session cookie; state-cha
 | Docker | `GET /api/docker`, `POST /api/docker/containers`, `GET|DELETE /api/docker/containers/{ref}`, `GET …/logs`, `POST …/action`, `POST /api/docker/images/pull`, `DELETE /api/docker/images/{ref}`, `POST|DELETE /api/docker/volumes…`, `POST|DELETE /api/docker/networks…`, `GET|POST|DELETE /api/docker/compose…` |
 | Databases | `GET|POST /api/databases`, `DELETE /api/databases/{engine}/{name}`, `POST /api/databases/{engine}/{name}/backup`, `POST …/users/{user}/password`, `DELETE …/users/{user}`, `POST /api/databases/query` |
 | Email | `GET /api/email`, `POST /api/email/deploy`, `POST|DELETE /api/email/domains…`, `POST …/dkim`, `POST …/dns`, `POST /api/email/mailboxes`, `DELETE …/mailboxes/{id}`, `POST …/mailboxes/{id}/password`, `POST|DELETE /api/email/aliases…` |
-| Backups | `GET|POST /api/backups`, `GET /api/backups/{id}/download`, `DELETE /api/backups/{id}` |
+| Backups | `GET|POST /api/backups`, `GET /api/backups/{id}/download`, `DELETE /api/backups/{id}`, `GET|PUT /api/backups/schedule`, `POST /api/backups/schedule/run` |
 
 ## Development
 
@@ -320,7 +322,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for request flow, schema and sy
 
 ## Limitations & roadmap
 
-VPSDeck 0.5.1 is a complete single-admin panel, not a hosting billing platform. Known gaps:
+VPSDeck 0.6.0 is a complete single-admin panel, not a hosting billing platform. Known gaps:
 
 - No 2FA, API tokens, multi-user roles/resellers, web terminal, cron editor or firewall/fail2ban rule editor.
 - The file manager is intentionally limited to `VPSDECK_WEB_ROOT` and static/PHP site roots; it does not browse the whole server filesystem, and there is no archive/zip extraction or folder download yet.
@@ -330,7 +332,7 @@ VPSDeck 0.5.1 is a complete single-admin panel, not a hosting billing platform. 
 - Restoring a panel snapshot or website archive is documented/manual.
 - The app store ships seven curated apps; every installer creates a fresh database and document root (in-place migration of existing apps is not supported). The Docker apps (Uptime Kuma, Vaultwarden, Gitea, n8n) may ask you to create their first admin account in the browser on first visit.
 
-Planned next steps: two-factor authentication, scheduled off-server backups, Cloudflare DNS, firewall/fail2ban rule management, more app-catalog entries, and a restore workflow.
+Planned next steps: two-factor authentication, scheduled **off-server** backup uploads (local scheduling and retention are in 0.6.0), Cloudflare DNS, firewall/fail2ban rule management, more app-catalog entries, and a restore workflow.
 
 ## Research & prior art
 
@@ -338,7 +340,7 @@ The feature set was cross-checked against [CloudPanel](https://www.cloudpanel.io
 
 ## Project status
 
-VPSDeck 0.5.1 was built and verified on Debian 13:
+VPSDeck 0.6.0 was built and verified on Debian 13:
 
 - `go test ./...` passes across `integrations`, `panel`, `store` and `system`; `go vet` and `gofmt` are clean.
 - The embedded UI was driven in headless Chromium across every page and flow with zero console or network errors, including file-manager create/edit/upload/conflict/rename/delete flows, light/dark themes and a 390×844 mobile viewport.
@@ -346,6 +348,14 @@ VPSDeck 0.5.1 was built and verified on Debian 13:
 - `scripts/install.sh` passed `bash -n` and its download/checksum URLs match the published release assets; it has not been executed end-to-end on a clean VPS from this environment. Run it on a fresh Debian/Ubuntu VPS (or a snapshot) first and report anything it misses.
 
 ## Changelog
+
+### 0.6.0
+
+- New **automatic backups scheduler**: configure a daily or weekly schedule with a server-local time, choose scopes (panel state, static/PHP website files, MariaDB/PostgreSQL dumps), set retention (1–365 days) and enable/disable it from the Backups page.
+- A background scheduler checks every 30 seconds, catches up on missed slots at startup, records running/last-run status, and prevents overlapping runs. “Run now” executes the configured scopes immediately.
+- Automatic backups are marked `Auto` in the backups list and stored with the same `0600` local archives; retention prunes only automatic backups older than the configured days (manual backups are never pruned).
+- New API: `GET /api/backups/schedule`, `PUT /api/backups/schedule`, `POST /api/backups/schedule/run`; new `backup_schedule` table and additive `backups.auto` migration; audit entry `backup.schedule`.
+- New Backups page panel with schedule summary, next/last run, scope badges, configure modal and run-now action; unit/httptest and Chromium coverage; version 0.6.0.
 
 ### 0.5.1
 

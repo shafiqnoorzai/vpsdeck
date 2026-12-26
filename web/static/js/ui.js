@@ -447,6 +447,7 @@ const ACTION_LABELS = {
   "file.delete": "Deleted file",
   "app.install": "Installed app",
   "update.apply": "Updated VPSDeck",
+  "backup.schedule": "Automatic backup",
   "service.start": "Started service",
   "service.stop": "Stopped service",
   "service.restart": "Restarted service",

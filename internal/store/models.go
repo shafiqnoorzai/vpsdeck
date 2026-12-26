@@ -122,7 +122,26 @@ type Backup struct {
 	Filename  string `json:"filename"`
 	Size      int64  `json:"size"`
 	Status    string `json:"status"`
+	Auto      bool   `json:"auto"`
 	CreatedAt int64  `json:"created_at"`
+}
+
+// BackupSchedule stores the single automatic-backup schedule (row id = 1).
+type BackupSchedule struct {
+	Enabled          bool   `json:"enabled"`
+	Frequency        string `json:"frequency"` // daily or weekly
+	Weekday          int    `json:"weekday"`   // 0 = Sunday … 6 = Saturday
+	Hour             int    `json:"hour"`
+	Minute           int    `json:"minute"`
+	KeepDays         int    `json:"keep_days"`
+	IncludePanel     bool   `json:"include_panel"`
+	IncludeSites     bool   `json:"include_sites"`
+	IncludeDatabases bool   `json:"include_databases"`
+	LastRunAt        int64  `json:"last_run_at"`
+	LastFinishedAt   int64  `json:"last_finished_at"`
+	LastStatus       string `json:"last_status"`
+	LastDetail       string `json:"last_detail"`
+	UpdatedAt        int64  `json:"updated_at"`
 }
 
 // AppInstall records one one-click app store installation. Passwords are never

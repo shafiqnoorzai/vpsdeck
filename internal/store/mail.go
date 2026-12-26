@@ -159,7 +159,7 @@ func (s *Store) DeleteMailAlias(id int64) error {
 // ---------- Backups ----------
 
 func (s *Store) ListBackups() ([]Backup, error) {
-	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,created_at FROM backups ORDER BY id DESC`)
+	rows, err := s.db.Query(`SELECT id,kind,target,filename,size,status,auto,created_at FROM backups ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +167,11 @@ func (s *Store) ListBackups() ([]Backup, error) {
 	out := []Backup{}
 	for rows.Next() {
 		var b Backup
-		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &b.CreatedAt); err != nil {
+		var auto int
+		if err := rows.Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.CreatedAt); err != nil {
 			return nil, err
 		}
+		b.Auto = auto != 0
 		out = append(out, b)
 	}
 	return out, rows.Err()
@@ -177,8 +179,10 @@ func (s *Store) ListBackups() ([]Backup, error) {
 
 func (s *Store) BackupByID(id int64) (Backup, error) {
 	var b Backup
-	err := s.db.QueryRow(`SELECT id,kind,target,filename,size,status,created_at FROM backups WHERE id = ?`, id).
-		Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &b.CreatedAt)
+	var auto int
+	err := s.db.QueryRow(`SELECT id,kind,target,filename,size,status,auto,created_at FROM backups WHERE id = ?`, id).
+		Scan(&b.ID, &b.Kind, &b.Target, &b.Filename, &b.Size, &b.Status, &auto, &b.CreatedAt)
+	b.Auto = auto != 0
 	return b, err
 }
 
@@ -186,8 +190,12 @@ func (s *Store) CreateBackup(b Backup) (Backup, error) {
 	if b.CreatedAt == 0 {
 		b.CreatedAt = now()
 	}
-	res, err := s.db.Exec(`INSERT INTO backups(kind,target,filename,size,status,created_at) VALUES(?,?,?,?,?,?)`,
-		b.Kind, b.Target, b.Filename, b.Size, b.Status, b.CreatedAt)
+	auto := 0
+	if b.Auto {
+		auto = 1
+	}
+	res, err := s.db.Exec(`INSERT INTO backups(kind,target,filename,size,status,auto,created_at) VALUES(?,?,?,?,?,?,?)`,
+		b.Kind, b.Target, b.Filename, b.Size, b.Status, auto, b.CreatedAt)
 	if err != nil {
 		return Backup{}, err
 	}

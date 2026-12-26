@@ -159,6 +159,7 @@ flowchart LR
 - `site`: `tar.gz` of a static/PHP document root; regular files and directories only (symlinks and special files skipped).
 - `database`: SQL dump from the Databases page.
 - Downloads stream the file with `Content-Disposition: attachment`. Restore is intentionally manual.
+- **Scheduled automatic backups:** a single `backup_schedule` row stores enabled/frequency (daily or weekly)/weekday/hour/minute/keep_days/scope flags and last-run state. `StartBackupScheduler(ctx)` runs `runBackupSchedulerTick` every 30 seconds (and once at startup to catch up missed slots); due checks compare `last_run_at` with `mostRecentBackupOccurrence`, so enabling a schedule anchors `last_run_at` to now and waits for the next slot. `runBackupSet` is protected by `backupRunMu` (`ErrBackupBusy` on overlap), creates `Auto` panel/site/database backups for the selected scopes, prunes auto backups older than `keep_days` (manual backups untouched), records status/detail and writes an activity entry. `POST /api/backups/schedule/run` invokes the same set with `trigger=manual`. The UI computes next/last run from the schedule view (`GET /api/backups/schedule`) and exposes Configure/Run now controls.
 
 ## Data model
 
@@ -178,7 +179,7 @@ erDiagram
 - `domains` (1) → `dns_records` (N) with `ON DELETE CASCADE`
 - `sites` (domains and aliases unique across sites, enforced in validation)
 - `mail_domains`, `mailboxes`, `aliases` (mirror of Docker Mailserver state)
-- `backups`
+- `backups` — add `auto` flag (migration adds the column to existing databases), plus `backup_schedule` (single-row schedule and last-run status)
 - `app_installs` (app id/name, domain, site id, root/database identifiers, admin user/path, stack slug, status/detail, timestamps; never passwords)
 
 Migrations run on startup with `CREATE TABLE IF NOT EXISTS`; SQLite uses WAL mode, foreign keys, and a 5-second busy timeout. A single connection is used to keep write transactions simple.
