@@ -220,9 +220,11 @@ function enterSession(data) {
 }
 
 const quickLinks = [
+  ["dashboard", "Dashboard", "dashboard"],
   ["websites", "Websites", "globe"],
   ["apps", "App store", "grid"],
   ["files", "Files", "folder"],
+  ["site-files", "Site files", "file"],
   ["databases", "Databases", "database"],
   ["email", "Email", "mail"],
   ["docker", "Docker", "box"],
@@ -233,7 +235,7 @@ const quickLinks = [
 function sidebarHTML() {
   const u = state.user || {};
   const groups = navGroups.map((g) => `<div class="nav-group"><div class="nav-label">${esc(g.label)}</div>${g.items.map(([key, label, ic]) => `<a class="nav-item" data-nav="${key}" href="#/${key}">${icon(ic)}<span>${esc(label)}</span></a>`).join("")}</div>`).join("");
-  const quick = quickLinks.map(([key, label, ic]) => `<a class="side-quick-item" data-nav="${key}" href="#/${key}" title="${esc(label)}">${icon(ic)}<span>${esc(label)}</span></a>`).join("");
+  const quick = quickLinks.map(([key, label, ic]) => `<a class="side-quick-item" data-nav="${key}" href="${key === "site-files" ? "#/files?root=site" : "#/" + key}" title="${esc(label)}">${icon(ic)}<span>${esc(label)}</span></a>`).join("");
   return `<aside class="sidebar" id="sidebar" aria-label="Main navigation">
     <div class="sidebar-top">
       <a class="brand" href="#/dashboard" aria-label="VPSDeck dashboard">${brandMark(32)}<div class="brand-name">VPS<span>Deck</span></div>${state.version ? `<span class="brand-ver" title="VPSDeck version">v${esc(state.version)}</span>` : ""}</a>
@@ -401,7 +403,14 @@ async function route() {
   clearTimers();
   runCleanups();
   closeAllModals();
-  document.querySelectorAll("[data-nav]").forEach((el) => el.classList.toggle("active", el.dataset.nav === key));
+  const activeQuery = parseHash().query || {};
+  const siteFilesActive = key === "files" && activeQuery.root === "site";
+  document.querySelectorAll("[data-nav]").forEach((el) => {
+    const nav = el.dataset.nav;
+    let active = nav === key && !(siteFilesActive && nav === "files" && el.classList.contains("side-quick-item"));
+    if (nav === "site-files") active = siteFilesActive;
+    el.classList.toggle("active", active);
+  });
   setDocumentTitle(routes[key].title);
   const pageRoot = document.getElementById("page");
   if (!pageRoot) return;

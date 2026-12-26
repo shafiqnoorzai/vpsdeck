@@ -991,15 +991,31 @@ export async function render(view, query) {
   };
 
   let next = null;
-  if (query.root) next = roots.find((r) => r.id === query.root) || null;
-  if (!next && state.fmRoot) next = roots.find((r) => r.id === state.fmRoot) || null;
-  if (!next) next = roots.find((r) => r.kind === "webroot") || roots[0] || null;
+  const siteOnly = query.root === "site";
+  if (siteOnly) {
+    // Direct "Site files" shortcut: reopen the last site root this session,
+    // otherwise pick the first website root (alphabetical by domain).
+    const preferred = state.fmRoot && state.fmRoot.startsWith("site-") ? roots.find((r) => r.id === state.fmRoot) : null;
+    next = preferred || roots.find((r) => r.kind === "site") || null;
+    if (!next) {
+      view.innerHTML = `<div class="page-head"><div><h1>File manager</h1><p class="page-sub">Browse and edit files inside a website's document root.</p></div></div><div class="panel"><div class="empty"><div class="empty-icon">${icon("folder")}</div><h3>No website folders yet</h3><p>Add a static or PHP website first; its document root will appear here.</p><a class="btn btn-primary" href="#/websites">${icon("plus")}New website</a></div></div>`;
+      return;
+    }
+  } else if (query.root) {
+    next = roots.find((r) => r.id === query.root) || null;
+  }
+  if (!siteOnly) {
+    if (!next && state.fmRoot) next = roots.find((r) => r.id === state.fmRoot) || null;
+    if (!next) next = roots.find((r) => r.kind === "webroot") || roots[0] || null;
+  }
   root = next;
   if (!root) {
     view.innerHTML = `<div class="page-head"><div><h1>File manager</h1><p class="page-sub">No file locations are available yet.</p></div></div><div class="panel"><div class="empty"><div class="empty-icon">${icon("folder")}</div><h3>No website folders yet</h3><p>Add a static or PHP website first; its document root will appear here.</p><a class="btn btn-primary" href="#/websites">${icon("plus")}New website</a></div></div>`;
     return;
   }
-  if (query.root) {
+  if (siteOnly) {
+    path = "";
+  } else if (query.root) {
     path = query.path || "";
   } else if (query.path) {
     path = query.path;
