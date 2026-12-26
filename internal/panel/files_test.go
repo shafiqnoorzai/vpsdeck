@@ -19,7 +19,7 @@ import (
 	"github.com/shafiqnoorzai/vpsdeck/internal/system"
 )
 
-func newFileTestServer(t *testing.T) (*httptest.Server, *testClient, config.Config) {
+func newFileTestServer(t *testing.T) (*Server, *testClient, config.Config) {
 	t.Helper()
 	tmp := t.TempDir()
 	t.Setenv("VPSDECK_DATA_DIR", filepath.Join(tmp, "data"))
@@ -46,7 +46,7 @@ func newFileTestServer(t *testing.T) (*httptest.Server, *testClient, config.Conf
 		"name": "File Tester", "username": "filetest", "email": "files@example.com", "password": "VPSDeck-File-Test-2026!",
 	}, 201)
 	c.csrf, _ = setup["csrf"].(string)
-	return ts, c, cfg
+	return srv, c, cfg
 }
 
 type uploadFile struct {
